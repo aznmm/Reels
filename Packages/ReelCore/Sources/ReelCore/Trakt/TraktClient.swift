@@ -137,6 +137,30 @@ public actor TraktClient: TraktScrobbling {
         if action != .start { invalidatePlayback() }
     }
 
+    /// Shows watched recently: (tmdb, imdb, lastWatched), newest first, for Continue Watching TV's next episodes (L4).
+    public func recentlyWatchedShows(limit: Int = 10) async throws -> [(tmdb: Int, imdb: String, at: Date)] {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let rows = try await getArray("/sync/watched/shows?extended=noseasons").compactMap { row -> (Int, String, Date)? in
+            guard let ids = ids(row["show"]), let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String else { return nil }
+            let at = (row["last_watched_at"] as? String).flatMap { f.date(from: $0) } ?? .distantPast
+            return (tmdb, imdb, at)
+        }
+        return Array(rows.sorted { $0.2 > $1.2 }.prefix(limit)).map { (tmdb: $0.0, imdb: $0.1, at: $0.2) }
+    }
+
+    /// Trakt's personal recommendations (L5), as TMDb ids.
+    public func recommendations(_ kind: MediaKind, limit: Int = 20) async throws -> [Int] {
+        let key = kind == .movie ? "movie" : "show"
+        let rows = try await getArray("/recommendations/\(kind == .movie ? "movies" : "shows")?limit=\(limit)&ignore_collected=true&ignore_watchlisted=true")
+        return rows.compactMap { (ids($0[key]) ?? ids($0))?["tmdb"] as? Int }
+    }
+
+    /// Movie or show TMDb ids from the user's history (seeds for "more like this").
+    public func historyIDs(_ kind: MediaKind, limit: Int = 10) async throws -> [Int] {
+        let key = kind == .movie ? "movie" : "show"
+        return try await getArray("/sync/history/\(kind == .movie ? "movies" : "shows")?limit=\(limit)").compactMap { ids($0[key])?["tmdb"] as? Int }
+    }
+
     // MARK: helpers
     func ids(_ any: Any?) -> [String: Any]? { (any as? [String: Any])?["ids"] as? [String: Any] }
 
