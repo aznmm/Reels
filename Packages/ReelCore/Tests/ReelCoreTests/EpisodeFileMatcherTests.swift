@@ -43,4 +43,16 @@ struct EpisodeFileMatcherTests {
         #expect(EpisodeFileMatcher.pick(files(["show.2x05.hdtv.mkv"]), for: ep(2, 5), preferredFileName: nil) != nil)
         #expect(EpisodeFileMatcher.pick(files(["show.2x05.hdtv.mkv"]), for: ep(2, 50), preferredFileName: nil) == nil)
     }
+
+    @Test func bareNumbersAfterTheEpisodeAreNotMoreEpisodes() {   // final review F2
+        #expect(!EpisodeFileMatcher.matches("Show.S01E02.10bit.x265.mkv", season: 1, episode: 5))
+        #expect(EpisodeFileMatcher.matches("Show.S01E02.10bit.x265.mkv", season: 1, episode: 2))
+        #expect(!EpisodeFileMatcher.matches("Show.S01E01.2019.mkv", season: 1, episode: 5))
+        #expect(!EpisodeFileMatcher.matches("Season 1/Show.S01E12.Love 2.mkv", season: 1, episode: 2))
+        #expect(EpisodeFileMatcher.matches("Season 1/Show.S01E12.Love 2.mkv", season: 1, episode: 12))
+        #expect(EpisodeFileMatcher.matches("Show.S01E01E02.mkv", season: 1, episode: 2))
+        #expect(EpisodeFileMatcher.matches("Show.S01E01-E02.mkv", season: 1, episode: 2))
+        #expect(EpisodeFileMatcher.matches("Show.S01E01-02.mkv", season: 1, episode: 2))
+        #expect(EpisodeFileMatcher.matches("Season 2/Episode 03.mkv", season: 2, episode: 3))
+    }
 }

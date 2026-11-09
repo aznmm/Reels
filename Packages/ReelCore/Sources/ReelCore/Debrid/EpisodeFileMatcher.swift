@@ -35,7 +35,8 @@ public enum EpisodeFileMatcher {
         let file = (p as NSString).lastPathComponent
 
         // S02E05, S2E5, and multi-episode S01E01E02 / S01E01-E02 / S01E01-02
-        for m in p.matches(of: /s(\d{1,2})[ ._-]?e(\d{1,3})((?:[ ._-]?-?[ ._-]?e?\d{1,3})*)(?!\d)/) {
+        // Each extra episode must start with "e" or "-" ("S01E02.10bit" is E2 only, not E2-E10).
+        for m in p.matches(of: /s(\d{1,2})[ ._-]?e(\d{1,3})((?:[ ._]?(?:-[ ._]?e?|e)\d{1,3})*)(?!\d)/) {
             guard Int(m.1) == s, let first = Int(m.2) else { continue }
             var episodes = [first]
             for extra in m.3.matches(of: /e?(\d{1,3})/) { if let n = Int(extra.1) { episodes.append(n) } }
@@ -48,8 +49,9 @@ public enum EpisodeFileMatcher {
         // 2x05
         for m in p.matches(of: /(?:^|\D)(\d{1,2})x(\d{1,3})(?!\d)/) where Int(m.1) == s && Int(m.2) == e { return true }
         // "Season 2/Episode 03.mkv" or "Season 02/E03.mkv"
+        // Only for names with no SxxEyy of their own ("Season 1/Show.S01E12.Love 2.mkv" is E12, not E2).
         let folders = p.split(separator: "/").dropLast()
-        if folders.contains(where: { f in f.firstMatch(of: /season[ ._-]?0?(\d{1,2})(?!\d)/).flatMap { Int($0.1) } == s }) {
+        if file.firstMatch(of: /s\d{1,2}[ ._-]?e\d{1,3}/) == nil, folders.contains(where: { f in f.firstMatch(of: /season[ ._-]?0?(\d{1,2})(?!\d)/).flatMap { Int($0.1) } == s }) {
             for m in file.matches(of: /(?:episode|ep|e)[ ._-]?0*(\d{1,3})(?!\d)/) where Int(m.1) == e { return true }
         }
         return false

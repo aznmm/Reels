@@ -98,13 +98,17 @@ public actor RealDebridClient: DebridResolving {
             let name = (j["filename"] as? String) ?? fileName
             log.info("\(tag) ready: \(name)")
             return .ready(ResolvedStream(url: dl, torrentID: id, fileName: name, candidate: candidate))
-        } catch is CancellationError {
-            await delete(torrentID: id)
-            throw CancellationError()
-        } catch let e as DebridError {
-            await delete(torrentID: id)
-            throw e
+        } catch {
+            // Any failure after the add (Back pressed, timeout, HTTP error) removes the torrent again.
+            await deleteUncancelled(id)
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { throw CancellationError() }
+            throw error
         }
+    }
+
+    /// Runs the DELETE outside the current task: a cancelled task would abort its own cleanup request.
+    func deleteUncancelled(_ id: String) async {
+        await Task { await self.delete(torrentID: id) }.value
     }
 
     public func delete(torrentID: String) async {

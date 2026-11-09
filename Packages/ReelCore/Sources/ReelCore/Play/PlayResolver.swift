@@ -101,13 +101,14 @@ public actor PlayResolver: PlayResolving {
                     return PlayPlan(stream: best, backups: Array(ready.dropFirst()))
                 }
             }
-        } catch is CancellationError {
-            log.info("resolve cancelled for \(media.logName); deleting \(readyThisRun.count) ready torrents")
-            for s in readyThisRun { await debrid.delete(torrentID: s.torrentID) }
-            throw CancellationError()
-        } catch let e as DebridError {
-            for s in readyThisRun { await debrid.delete(torrentID: s.torrentID) }
-            throw Self.map(e)
+        } catch {
+            // Clean up every torrent this run made ready, in tasks that the cancellation can't abort.
+            let debrid = debrid, ready = readyThisRun
+            log.info("resolve stopped for \(media.logName) (\(error)); deleting \(ready.count) ready torrents")
+            await Task { for s in ready { await debrid.delete(torrentID: s.torrentID) } }.value
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { throw CancellationError() }
+            if let e = error as? DebridError { throw Self.map(e) }
+            throw error
         }
         log.info("nothing ready for \(media.logName) after \(ranked.count) candidates")
         throw PlayFailure.nothingReady

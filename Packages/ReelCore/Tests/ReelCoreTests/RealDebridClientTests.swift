@@ -63,6 +63,15 @@ struct RealDebridClientTests {
         #expect(mock.requests.contains { $0.httpMethod == "DELETE" && $0.url!.absoluteString.hasSuffix("torrents/delete/T1") })
     }
 
+    @Test func cancelledTransportStillDeletesTheTorrent() async throws {   // final review F1
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("addMagnet"), status: 201, json: RD.added)
+        mock.on(MockHTTPClient.path("torrents/info/T1"), error: URLError(.cancelled))   // what URLSession throws on Back
+        mock.on(MockHTTPClient.path("torrents/delete/T1", method: "DELETE"), status: 204, json: "")
+        await #expect(throws: (any Error).self) { try await client(mock).resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1")) }
+        #expect(mock.requests.contains { $0.httpMethod == "DELETE" && $0.url!.absoluteString.hasSuffix("torrents/delete/T1") })
+    }
+
     @Test func noMatchingEpisodeFileIsDeleted() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("addMagnet"), status: 201, json: RD.added)
