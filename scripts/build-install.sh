@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build Reel, install it on the Living Room Apple TV, and launch it. CONFIG=Debug|Release (default Debug).
+# Build Reel, install it on the Living Room Apple TV, and launch it. CONFIG=Debug|Release (default Debug). NO_LAUNCH=1 installs only.
 set -euo pipefail
 cd "${0:A:h}/.."
 CONFIG="${CONFIG:-Debug}"
@@ -18,6 +18,8 @@ grep -E "\*\* BUILD SUCCEEDED \*\*" build/xcodebuild.log
 perl -e 'alarm 150; exec @ARGV' xcrun devicectl device install app --device $DEVICE \
   "build/DerivedData/Build/Products/$CONFIG-appletvos/Reel.app" > build/install.log 2>&1 \
   || { tail -20 build/install.log; exit 1; }
+# NO_LAUNCH=1: install only (launching wakes the TV over HDMI-CEC, e.g. at night).
+[ -n "${NO_LAUNCH:-}" ] && { echo "installed at $(date +%H:%M:%S) (not launched)"; exit 0; }
 perl -e 'alarm 150; exec @ARGV' xcrun devicectl device process launch --device $DEVICE \
   --terminate-existing com.azanmahmood.reel > build/launch.log 2>&1 \
   || { tail -20 build/launch.log; exit 1; }
