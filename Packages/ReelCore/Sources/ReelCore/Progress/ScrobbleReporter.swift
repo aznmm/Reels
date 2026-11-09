@@ -1,6 +1,6 @@
 import Foundation
 
-public protocol ProgressReporting: Sendable {
+public protocol ScrobbleReporting: Sendable {
     func report(_ action: ScrobbleAction, media: MediaRef, progress: Double) async
     /// Local save while playing; sent to Trakt as a pause only if the app dies before a real pause/stop (Kodi carry-over R3).
     func checkpoint(media: MediaRef, progress: Double) async
@@ -8,7 +8,7 @@ public protocol ProgressReporting: Sendable {
 }
 
 /// Player events → Trakt scrobbles, with an on-disk queue for pause/stop events that failed.
-public actor ScrobbleReporter: ProgressReporting {
+public actor ScrobbleReporter: ScrobbleReporting {
     struct Event: Codable, Equatable { let action: ScrobbleAction; let media: MediaRef; let progress: Double; var isCheckpoint = false }
     let trakt: TraktScrobbling?
     let queueURL: URL
