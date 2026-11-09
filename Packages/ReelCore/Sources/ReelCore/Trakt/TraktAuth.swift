@@ -4,7 +4,7 @@ import Foundation
 public actor TraktAuth {
     static let base = "https://api.trakt.tv"
     static let storeKey = "trakt.tokens"
-    static let redirect = "urn:ietf:wg:oauth:2.0:oob"
+    static let redirect = "http://localhost"   // must match the Trakt app's Redirect URI (Trakt now requires a local URL)
     let http: HTTPClient
     let store: TokenStore
     let clientID: String

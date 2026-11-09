@@ -65,7 +65,7 @@ struct TraktClientTests {
         #expect(mock.requests.last?.value(forHTTPHeaderField: "trakt-api-version") == "2")
         let refresh = try #require(mock.requests.first { $0.url!.path() == "/oauth/token" })
         let body = try #require(jsonObject(refresh.httpBody ?? Data()))
-        #expect(body["grant_type"] as? String == "refresh_token" && body["redirect_uri"] as? String == "urn:ietf:wg:oauth:2.0:oob")
+        #expect(body["grant_type"] as? String == "refresh_token" && body["redirect_uri"] as? String == "http://localhost")
     }
 
     @Test func failedRefreshSignsOut() async throws {

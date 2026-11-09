@@ -18,7 +18,7 @@ The TV is "Living Room" (UDID 00008110-001629CE3409801E), signed with the free P
 
 Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig` (git-ignored) and paste:
 - `REEL_TMDB_TOKEN`: themoviedb.org → Settings → API → "API Read Access Token".
-- `REEL_TRAKT_CLIENT_ID` / `REEL_TRAKT_CLIENT_SECRET`: trakt.tv/oauth/applications → New Application, redirect URI `urn:ietf:wg:oauth:2.0:oob`.
+- `REEL_TRAKT_CLIENT_ID` / `REEL_TRAKT_CLIENT_SECRET`: trakt.tv/oauth/applications → New Application, redirect URI `http://localhost`.
 
 Real-Debrid needs no key (device sign-in in Settings).
 
