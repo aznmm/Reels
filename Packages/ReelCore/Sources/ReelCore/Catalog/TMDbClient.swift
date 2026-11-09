@@ -25,7 +25,11 @@ public struct Person: Sendable, Hashable, Identifiable {
     public let profilePath: String?
     public init(id: Int, name: String, role: String, profilePath: String?) { self.id = id; self.name = name; self.role = role; self.profilePath = profilePath }
 }
-public struct InfoLine: Sendable, Hashable { public let label: String; public let value: String }
+public struct InfoLine: Sendable, Hashable {
+    public let label: String
+    public let value: String
+    public init(label: String, value: String) { self.label = label; self.value = value }
+}
 
 /// The title page's extras, Apple TV style: logo, rating badge, cast & crew, more like this, information.
 public struct TitleExtras: Sendable, Equatable {

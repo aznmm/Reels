@@ -22,8 +22,8 @@ struct PlayFlowView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let engine, let controller {
-                PlayerScreen(engine: engine, controller: controller, title: request.title, next: next,
-                             onPlayNext: { if let next { env.playing = next } }, onExit: close)
+                PlayerScreen(engine: engine, controller: controller, request: request, next: next,
+                             onPlayNext: { if let next { env.playing = next } }, onPlay: { env.playing = $0 }, onExit: close)
                     .opacity(controller.state == .playing ? 1 : 0)
             }
             switch preflight.map(PlayFlowState.failed) ?? controller?.state {

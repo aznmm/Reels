@@ -141,15 +141,28 @@ final class ClickTest: XCTestCase {
         prefix = "player"
         step("start", wait: 9)                       // Skip Intro card expected bottom-right
         press(.select); step("select-skip", wait: 1.5) // skips to 0:31
-        press(.playPause); step("paused", wait: 1.5) // pause glyph + bar stay up
-        press(.right); step("right+10", wait: 1)
-        press(.left, 2); step("left-20", wait: 1)
-        press(.down); step("info-panel", wait: 1.5)  // subtitles + audio, focus inside the panel
-        press(.right); step("panel-right", wait: 1)
-        press(.menu); step("panel-closed", wait: 1.5)
-        press(.select); step("select-resumes", wait: 1)
-        press(.right); step("right-while-playing", wait: 1)
-        press(.menu); step("back-hides-bar", wait: 1)  // must NOT quit the video
+        press(.playPause); step("paused", wait: 1.5) // pause glyph + bar
+        press(.right); step("right+10", wait: 1)     // nothing else on screen: +10 s
+        press(.up); step("up-controls", wait: 1.5)   // controls, focus on Play/Pause (no subtitles panel)
+        press(.left); step("focus-back10")
+        press(.select); step("back10-pressed")
+        press(.right, 2); step("focus-forward10")
+        press(.right); step("focus-subtitles")
+        press(.select); step("subtitles-panel", wait: 1.5)
+        press(.menu); step("subtitles-closed", wait: 1.5) // focus back on the Subtitles button
+        press(.up); step("focus-bar")
+        press(.right); step("bar+10")
+        press(.down); step("bar-down")
+        press(.down); step("more-tabs", wait: 1.5)   // Episodes / Info under the controls
+        press(.right); step("info-tab", wait: 1.5)
+        press(.left); step("episodes-tab", wait: 1.5)
+        press(.down); step("episodes-row", wait: 2)  // focus on the episode that's playing
+        press(.right); step("episodes-right")
+        press(.menu); step("more-back", wait: 1.5)   // back to the controls
+        press(.menu); step("controls-hidden", wait: 1.5)
+        press(.down); step("down-controls", wait: 1.5)
+        press(.playPause); step("resumed", wait: 1)
+        step("auto-hide", wait: 7)                   // controls hide by themselves while playing
         step("ended", wait: 24)                      // player should close itself at the end
         press(.menu); step("menu1", wait: 2)
     }
