@@ -58,7 +58,7 @@ final class AppEnvironment {
         let tmdbToken = key("ReelTMDBToken"), traktID = key("ReelTraktClientID"), traktSecret = key("ReelTraktClientSecret")
         var missing: [String] = []
         if tmdbToken.isEmpty { missing.append("TMDb") }
-        if traktID.isEmpty || traktSecret.isEmpty { missing.append("Trakt") }
+        if traktID.isEmpty { missing.append("Trakt") }   // new Trakt apps have no secret
         missingKeys = missing
 
         let rules = Self.loadRules()

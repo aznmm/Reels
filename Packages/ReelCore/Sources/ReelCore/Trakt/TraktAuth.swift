@@ -47,7 +47,7 @@ public actor TraktAuth {
         while true {
             try Task.checkCancellation()
             if now() >= deadline { self.pending = nil; throw AuthError.expired }
-            let r = try await post("/oauth/device/token", ["code": pending.deviceCode, "client_id": clientID, "client_secret": clientSecret])
+            let r = try await post("/oauth/device/token", withSecret(["code": pending.deviceCode, "client_id": clientID]))
             switch r.status {
             case 200:
                 try save(r)
@@ -78,8 +78,8 @@ public actor TraktAuth {
 
     private func performRefresh() async throws -> String {
         guard let t = store.tokens(for: Self.storeKey) else { throw AuthError.signedOut }
-        let r = try await post("/oauth/token", ["refresh_token": t.refreshToken, "client_id": clientID, "client_secret": clientSecret,
-                                                "redirect_uri": Self.redirect, "grant_type": "refresh_token"])
+        let r = try await post("/oauth/token", withSecret(["refresh_token": t.refreshToken, "client_id": clientID,
+                                                           "redirect_uri": Self.redirect, "grant_type": "refresh_token"]))
         if r.status == 400 || r.status == 401 || r.status == 403 { await signOut(); throw AuthError.signedOut }
         return try save(r)
     }
@@ -95,4 +95,11 @@ public actor TraktAuth {
     }
 
     public func signOut() async { store.setTokens(nil, for: Self.storeKey) }
+
+    /// New Trakt apps are public (PKCE) clients with no secret; send one only when the app has it.
+    private func withSecret(_ body: [String: Any]) -> [String: Any] {
+        var b = body
+        if !clientSecret.isEmpty { b["client_secret"] = clientSecret }
+        return b
+    }
 }

@@ -21,6 +21,17 @@ struct TraktAuthTests {
         #expect(try await a.accessToken() == "ta")
     }
 
+    @Test func noSecretIsNotSent() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/oauth/device/code"), json: Self.code)
+        mock.on(MockHTTPClient.path("/oauth/device/token"), json: #"{"access_token":"ta","refresh_token":"tr","expires_in":604800}"#)
+        let a = TraktAuth(http: mock, store: InMemoryTokenStore(), clientID: "cid", clientSecret: "", now: { fixedNow }, sleep: { _ in })
+        _ = try await a.startSignIn()
+        try await a.waitForApproval()
+        let body = try #require(jsonObject(mock.requests[1].httpBody!))
+        #expect(body["client_secret"] == nil && body["client_id"] as? String == "cid")
+    }
+
     @Test func slowDownAddsSecond() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("/oauth/device/code"), json: Self.code)
