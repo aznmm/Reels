@@ -45,12 +45,18 @@ public actor ScrobbleReporter: ScrobbleReporting {
         enqueue(Event(action: .pause, media: media, progress: min(max(progress, 0), 100), isCheckpoint: true))
     }
 
+    /// One flush at a time: the actor is re-entered at every await, and two flushes used to send the same
+    /// event twice and then crash removing from an empty queue.
+    private var flushing = false
+
     public func flushQueue() async {
-        guard let trakt else { return }
+        guard let trakt, !flushing else { return }
+        flushing = true
+        defer { flushing = false }
         while let event = queue.first {
             do {
                 try await trakt.scrobble(event.action, media: event.media, progress: event.progress)
-                queue.removeFirst()
+                remove(event)
                 save()
                 log.info("trakt sent queued \(event.action.rawValue) \(event.media.logName)\(event.isCheckpoint ? " (checkpoint)" : "")")
             } catch AuthError.signedOut {
@@ -58,10 +64,15 @@ public actor ScrobbleReporter: ScrobbleReporting {
             } catch where Self.isRetryable(error) {
                 return
             } catch {
-                queue.removeFirst()
+                remove(event)
                 save()
             }
         }
+    }
+
+    /// Removes this event (not just the first one: a checkpoint may have been cleared during the await).
+    private func remove(_ event: Event) {
+        if let i = queue.firstIndex(of: event) { queue.remove(at: i) }
     }
 
     /// Checkpoints are only sent at flush time from a previous run; the current run keeps them local.

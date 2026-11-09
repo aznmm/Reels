@@ -47,10 +47,12 @@ struct PlayerScreen: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .task {
                         // Default action is Play (Umbrella playnext theme 3): count down, then play the next episode.
-                        for i in stride(from: 10, through: 1, by: -1) {
+                        var i = 10
+                        while i > 0 {
                             countdown = i
                             try? await Task.sleep(for: .seconds(1))
                             if Task.isCancelled { return }
+                            if engine.status != .paused { i -= 1 }      // paused during the credits: hold the count
                         }
                         onPlayNext()
                     }

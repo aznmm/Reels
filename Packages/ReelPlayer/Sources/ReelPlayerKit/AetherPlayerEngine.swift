@@ -117,8 +117,10 @@ public final class AetherPlayerEngine: PlayerEngine {
         guard let engine else { return }
         loadStarted = Date(); stalls = 0; userTouchedSubtitles = false
         diagnostics = [:]
+        stopped = false
         do {
             _ = try await engine.load(url: url, startPosition: startAt > 0 ? startAt : nil, options: LoadOptions(matchContentEnabled: true))
+            guard !stopped else { engine.stop(); log.info("player load finished after stop; not playing"); return }
             engine.play()
         } catch is CancellationError {
             log.info("player load cancelled")
@@ -139,7 +141,9 @@ public final class AetherPlayerEngine: PlayerEngine {
         userTouchedSubtitles = true
         if let id { engine?.selectSubtitleTrack(index: id) } else { engine?.clearSubtitle(); cues = [] }
     }
-    public func stop() { engine?.stop() }
+    /// Set by stop(); a load still in flight when Back is pressed must not start playing afterwards.
+    private var stopped = false
+    public func stop() { stopped = true; engine?.stop() }
 
     public func makeView() -> AnyView {
         guard let engine else { return AnyView(Color.black) }

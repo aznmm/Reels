@@ -74,6 +74,19 @@ struct ProgressReporterTests {
         await r.flushQueue()
         #expect(await t.sent.map(\.1) == [m1, m2])
     }
+    @Test func overlappingFlushesSendEachEventOnce() async {   // final review F8
+        let t = FakeTrakt(); await t.set(.offline)
+        let r = reporter(t)
+        await r.report(.pause, media: m1, progress: 10)
+        await r.report(.stop, media: m2, progress: 20)
+        await t.set(.ok)
+        async let a: Void = r.flushQueue()
+        async let b: Void = r.flushQueue()
+        _ = await (a, b)
+        await r.flushQueue()
+        #expect(await t.sent.map(\.1) == [m1, m2])
+    }
+
     @Test func clampsProgress() async {
         let t = FakeTrakt()
         await reporter(t).report(.stop, media: m1, progress: 130)
