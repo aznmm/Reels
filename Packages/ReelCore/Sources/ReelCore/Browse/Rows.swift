@@ -1,0 +1,103 @@
+import Foundation
+
+/// One row on Home / Movies / TV Shows (Kodi carry-over L2, L6, L7, L9).
+public struct RowSpec: Sendable, Hashable, Identifiable {
+    public enum Source: Sendable, Hashable {
+        case tmdb(path: String, params: [String: String], kind: MediaKind?)
+        case continueTV, continueMovies, myList
+        case recommended(MediaKind?)
+    }
+    public let id: String
+    public let title: String
+    public let source: Source
+    public init(_ id: String, _ title: String, _ source: Source) { self.id = id; self.title = title; self.source = source }
+
+    static func tmdb(_ id: String, _ title: String, _ path: String, _ kind: MediaKind?, _ params: [String: String] = [:]) -> RowSpec {
+        RowSpec(id, title, .tmdb(path: path, params: params, kind: kind))
+    }
+    static func genre(_ kind: MediaKind, _ title: String, _ genre: Int) -> RowSpec {
+        tmdb("\(kind.rawValue)-genre-\(genre)", title, kind == .movie ? "/discover/movie" : "/discover/tv", kind,
+             ["with_genres": "\(genre)", "sort_by": "popularity.desc", "vote_count.gte": "100"])
+    }
+}
+
+public enum Rows {
+    /// L2: My List last; never Next Up or Recently Watched (L3).
+    public static let home: [RowSpec] = [
+        RowSpec("continue-tv", "Continue Watching TV", .continueTV),
+        RowSpec("continue-movies", "Continue Watching Movies", .continueMovies),
+        RowSpec("recommended", "Recommended", .recommended(nil)),
+        .tmdb("trending-movies", "Trending Movies", "/trending/movie/day", .movie),
+        .tmdb("trending-shows", "Trending Shows", "/trending/tv/day", .show),
+        .tmdb("popular-movies", "Popular Movies", "/movie/popular", .movie),
+        .tmdb("popular-shows", "Popular Shows", "/tv/popular", .show),
+        .tmdb("in-cinemas", "In Cinemas", "/movie/now_playing", .movie),
+        .tmdb("airing-today", "Airing Today", "/tv/airing_today", .show),
+        RowSpec("my-list", "My List", .myList),
+    ]
+    /// L6
+    public static let movies: [RowSpec] = [
+        .tmdb("m-trending-week", "Trending This Week", "/trending/movie/week", .movie),
+        .tmdb("m-popular", "Popular", "/movie/popular", .movie),
+        RowSpec("m-recommended", "Recommended Movies", .recommended(.movie)),
+        .tmdb("m-in-cinemas", "In Cinemas", "/movie/now_playing", .movie),
+        .tmdb("m-top-rated", "Top Rated", "/movie/top_rated", .movie),
+        .genre(.movie, "Action", 28), .genre(.movie, "Comedy", 35), .genre(.movie, "Horror", 27),
+        .genre(.movie, "Sci-Fi", 878), .genre(.movie, "Drama", 18), .genre(.movie, "Thriller", 53),
+        .genre(.movie, "Romance", 10749), .genre(.movie, "Animation", 16),
+    ]
+    /// L7
+    public static let tv: [RowSpec] = [
+        .tmdb("t-trending-week", "Trending This Week", "/trending/tv/week", .show),
+        .tmdb("t-popular", "Popular", "/tv/popular", .show),
+        RowSpec("t-recommended", "Recommended Shows", .recommended(.show)),
+        .tmdb("t-airing-today", "Airing Today", "/tv/airing_today", .show),
+        .tmdb("t-on-this-week", "On This Week", "/tv/on_the_air", .show),
+        .tmdb("t-top-rated", "Top Rated", "/tv/top_rated", .show),
+        .genre(.show, "Action & Adventure", 10759), .genre(.show, "Comedy", 35), .genre(.show, "Crime", 80),
+        .genre(.show, "Animation", 16), .genre(.show, "Drama", 18), .genre(.show, "Sci-Fi & Fantasy", 10765),
+        .genre(.show, "Mystery", 9648), .genre(.show, "Reality", 10764),
+    ]
+    /// L8 banners.
+    public static let homeBanner = RowSpec.tmdb("banner-home", "Trending Today", "/trending/all/day", nil)
+    public static let moviesBanner = RowSpec.tmdb("banner-movies", "Popular Movies", "/movie/popular", .movie)
+    public static let tvBanner = RowSpec.tmdb("banner-tv", "Trending Shows", "/trending/tv/day", .show)
+}
+
+/// A card in a Continue Watching row: what to play and where to resume.
+public struct ContinueEntry: Sendable, Equatable, Identifiable {
+    public let showOrMovieTmdb: Int
+    public let kind: MediaKind
+    public let media: MediaRef
+    public let progress: Double?       // nil = next episode, not started
+    public let pausedAt: Date
+    public var id: String { media.key }
+    public init(showOrMovieTmdb: Int, kind: MediaKind, media: MediaRef, progress: Double?, pausedAt: Date) {
+        self.showOrMovieTmdb = showOrMovieTmdb; self.kind = kind; self.media = media; self.progress = progress; self.pausedAt = pausedAt
+    }
+}
+
+public enum ContinueWatching {
+    /// L4: one card per show; an episode partway through wins over the next unwatched one; partway-through first, newest first.
+    public static func mergeTV(partway: [ContinueEntry], next: [ContinueEntry]) -> [ContinueEntry] {
+        var seen = Set<Int>()
+        var out: [ContinueEntry] = []
+        for e in partway.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
+        for e in next.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
+        return out
+    }
+
+    /// L5: alternate movies and shows, drop excluded keys and duplicates, cap.
+    public static func interleave(_ movies: [CatalogItem], _ shows: [CatalogItem], excluding: Set<String>, cap: Int = 40) -> [CatalogItem] {
+        var out: [CatalogItem] = []
+        var seen = excluding
+        var m = movies.makeIterator(), s = shows.makeIterator()
+        var mDone = false, sDone = false
+        while out.count < cap && !(mDone && sDone) {
+            if !mDone { if let x = m.next() { if seen.insert(x.key).inserted { out.append(x) } } else { mDone = true } }
+            if out.count >= cap { break }
+            if !sDone { if let x = s.next() { if seen.insert(x.key).inserted { out.append(x) } } else { sDone = true } }
+        }
+        return out
+    }
+}
