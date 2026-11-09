@@ -14,7 +14,8 @@ struct FakeSource: SourceProvider {
 
 /// Behaviour per info hash: ready after a delay, notReady, throw, or suspend until cancelled.
 actor FakeDebrid: DebridResolving {
-    enum Mode { case ready(delay: TimeInterval), notReady, blocked, fail(DebridError), suspend }
+    /// lateReady: ignores being cancelled and still comes back ready (an add that finished as Reel moved on).
+    enum Mode { case ready(delay: TimeInterval), lateReady, notReady, blocked, fail(DebridError), suspend }
     var modes: [String: Mode]
     var resolveCalls: [String] = []
     var deleted: [String] = []
@@ -25,6 +26,9 @@ actor FakeDebrid: DebridResolving {
         switch modes[c.infoHash] ?? .notReady {
         case let .ready(delay):
             if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+            return .ready(ResolvedStream(url: URL(string: "https://x/\(c.infoHash)")!, torrentID: "t-\(c.infoHash)", fileName: c.releaseName, candidate: c))
+        case .lateReady:
+            try? await Task.sleep(for: .seconds(0.3))
             return .ready(ResolvedStream(url: URL(string: "https://x/\(c.infoHash)")!, torrentID: "t-\(c.infoHash)", fileName: c.releaseName, candidate: c))
         case .notReady: return .notReady
         case .blocked: return .blocked
@@ -62,6 +66,25 @@ struct PlayResolverTests {
         let theirs = ResolvedStream(url: URL(string: "https://x/2")!, torrentID: "OLD", fileName: "b", candidate: c[1], fromAccount: true)
         await resolver([], debrid).release([mine, theirs])
         #expect(await debrid.deleted == ["NEW"])
+    }
+
+    @Test func returnsAsSoonAsTheBestIsReady() async throws {   // on the TV: from the account in 0.4 s, played after 6.7 s
+        let debrid = FakeDebrid(["h1": .ready(delay: 0), "h2": .ready(delay: 0.02), "h3": .ready(delay: 5)])
+        let r = PlayResolver(sources: [FakeSource(items: ranked(3))], debrid: debrid, rules: { .default }, log: testLog, backupGrace: 0.2)
+        let start = Date()
+        let plan = try await r.resolve(media)
+        #expect(Date().timeIntervalSince(start) < 1)
+        #expect(plan.stream.candidate.infoHash == "h1")
+        #expect(plan.backups.map(\.candidate.infoHash) == ["h2"])   // a quick one still becomes the backup
+    }
+
+    @Test func aFileThatComesBackAfterwardsIsDeleted() async throws {
+        let debrid = FakeDebrid(["h1": .ready(delay: 0), "h2": .lateReady])
+        let r = PlayResolver(sources: [FakeSource(items: ranked(2))], debrid: debrid, rules: { .default }, log: testLog, backupGrace: 0.05)
+        let plan = try await r.resolve(media)
+        #expect(plan.backups.isEmpty)
+        try await Task.sleep(for: .seconds(0.6))
+        #expect(await debrid.deleted == ["t-h2"])
     }
 
     @Test func picksHighestRankedReadyNotFirstToAnswer() async throws {

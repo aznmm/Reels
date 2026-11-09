@@ -23,11 +23,13 @@ public actor PlayResolver: PlayResolving {
     let log: AppLog
     let batchSize: Int
     let maxCandidates: Int
+    /// After the best file is known, how long to wait for quicker ones to become backups.
+    let backupGrace: TimeInterval
 
     public init(sources: [SourceProvider], debrid: DebridResolving, rules: @escaping @Sendable () -> QualityRules, log: AppLog,
-                batchSize: Int = 5, maxCandidates: Int = 20) {
+                batchSize: Int = 5, maxCandidates: Int = 20, backupGrace: TimeInterval = 1) {
         self.sources = sources; self.debrid = debrid; self.rules = rules; self.log = log
-        self.batchSize = batchSize; self.maxCandidates = maxCandidates
+        self.batchSize = batchSize; self.maxCandidates = maxCandidates; self.backupGrace = backupGrace
     }
 
     public func candidates(for media: MediaRef) async throws -> [RankedCandidate] {
@@ -75,29 +77,12 @@ public actor PlayResolver: PlayResolving {
             for batchStart in stride(from: 0, to: ranked.count, by: batchSize) {
                 try Task.checkCancellation()
                 let batch = Array(ranked[batchStart..<min(batchStart + batchSize, ranked.count)])
-                var results = [ResolvedStream?](repeating: nil, count: batch.count)
-                var firstError: Error?
-                try await withThrowingTaskGroup(of: (Int, Result<DebridResult, Error>).self) { group in
-                    for (i, item) in batch.enumerated() {
-                        group.addTask { [debrid] in
-                            do { return (i, .success(try await debrid.resolve(item.candidate, for: media))) }
-                            catch { return (i, .failure(error)) }
-                        }
-                    }
-                    for try await (i, result) in group {
-                        switch result {
-                        case let .success(.ready(stream)): results[i] = stream; readyThisRun.append(stream)
-                        case .success(.notReady): break
-                        case .success(.blocked): blocked += 1
-                        case let .failure(e as DebridError) where e != .unavailable: firstError = firstError ?? e
-                        case let .failure(e as CancellationError): firstError = firstError ?? e
-                        case .failure: break   // one candidate failing (e.g. a 503) is just not ready
-                        }
-                    }
-                }
+                let outcome = await check(batch, for: media)
+                readyThisRun += outcome.ready
+                blocked += outcome.blocked
                 try Task.checkCancellation()
-                if let firstError { throw firstError }
-                let ready = results.compactMap { $0 }
+                if let firstError = outcome.error { throw firstError }
+                let ready = outcome.ready
                 if let best = ready.first {
                     log.info("play resolved \(media.logName) in \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(best.candidate.releaseName) → \(best.fileName); \(ready.count - 1) backups")
                     return PlayPlan(stream: best, backups: Array(ready.dropFirst()))
@@ -118,6 +103,66 @@ public actor PlayResolver: PlayResolving {
         }
         log.info("nothing ready for \(media.logName) after \(ranked.count) candidates (\(blocked) blocked)")
         throw PlayFailure.nothingReady
+    }
+
+    struct BatchOutcome { var ready: [ResolvedStream] = []; var blocked = 0; var error: Error? }
+
+    /// Checks one batch in parallel and returns as soon as the best-ranked ready file is certain (everything
+    /// ranked above it has answered), plus `backupGrace` for quick backups. Slower checks are cancelled, and any
+    /// that still come back ready are deleted, so nothing is left in the account. Never throws: on cancel it
+    /// returns what was ready so the caller can delete it.
+    private func check(_ batch: [RankedCandidate], for media: MediaRef) async -> BatchOutcome {
+        let debrid = debrid, grace = backupGrace
+        let (events, sink) = AsyncStream.makeStream(of: (Int, Result<DebridResult, Error>).self)
+        let tasks = batch.enumerated().map { i, item in
+            Task { () -> Result<DebridResult, Error> in
+                let r: Result<DebridResult, Error>
+                do { r = .success(try await debrid.resolve(item.candidate, for: media)) } catch { r = .failure(error) }
+                sink.yield((i, r))
+                return r
+            }
+        }
+        func readyStream(_ r: Result<DebridResult, Error>?) -> ResolvedStream? {
+            if case let .success(.ready(s))? = r { return s }
+            return nil
+        }
+        var results = [Result<DebridResult, Error>?](repeating: nil, count: batch.count)
+        var out = BatchOutcome()
+        await withTaskCancellationHandler {
+            var graceStarted = false
+            for await (i, result) in events {
+                if i < 0 { break }   // the backup grace is over
+                results[i] = result
+                switch result {
+                case .success(.blocked): out.blocked += 1
+                case let .failure(e as DebridError) where e != .unavailable: out.error = out.error ?? e
+                case let .failure(e as CancellationError): out.error = out.error ?? e
+                default: break       // not ready, or one candidate failing (e.g. a 503)
+                }
+                if out.error != nil || !results.contains(where: { $0 == nil }) { break }
+                if !graceStarted, let best = results.firstIndex(where: { readyStream($0) != nil }),
+                   !results[..<best].contains(where: { $0 == nil }) {
+                    graceStarted = true
+                    Task { try? await Task.sleep(for: .seconds(grace)); sink.yield((-1, .success(.notReady))) }
+                }
+            }
+        } onCancel: {
+            for t in tasks { t.cancel() }
+            sink.finish()
+        }
+        sink.finish()
+        out.ready = results.compactMap(readyStream)
+        let pending = tasks.indices.filter { results[$0] == nil }.map { tasks[$0] }
+        if !pending.isEmpty {
+            log.info("stopped waiting for \(pending.count) slower file(s)")
+            for t in pending { t.cancel() }
+            Task {
+                for t in pending {
+                    if let s = readyStream(await t.value), !s.fromAccount { await debrid.delete(torrentID: s.torrentID) }
+                }
+            }
+        }
+        return out
     }
 
     public func resolve(_ candidate: RankedCandidate, for media: MediaRef) async throws -> ResolvedStream {
