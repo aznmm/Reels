@@ -5,6 +5,11 @@ cd "${0:A:h}/.."
 CONFIG="${CONFIG:-Debug}"
 DEVICE=00008110-001629CE3409801E
 mkdir -p build
+# Kodi carry-over R4: never kill a movie by surprise. Reel writes Library/Caches/now-playing while playing.
+if [ -z "${FORCE:-}" ] && perl -e 'alarm 60; exec @ARGV' xcrun devicectl device info files --device $DEVICE \
+     --domain-type appDataContainer --domain-identifier com.azanmahmood.reel --subdirectory Library/Caches 2>/dev/null | grep -q "now-playing"; then
+  echo "Reel is playing a video on the TV. Reinstalling would stop it (up to 15 s of progress lost). Re-run with FORCE=1 to go ahead."; exit 2
+fi
 xcodebuild -project Reel.xcodeproj -scheme Reel -configuration "$CONFIG" \
   -destination 'generic/platform=tvOS' -derivedDataPath build/DerivedData \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build > build/xcodebuild.log 2>&1 \

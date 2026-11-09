@@ -1,0 +1,26 @@
+import SwiftUI
+
+enum ErrorAction: Hashable { case retry, openSettings, back }
+
+struct ErrorView: View {
+    let message: String
+    let actions: [ErrorAction]
+    var onAction: (ErrorAction) -> Void = { _ in }
+
+    var body: some View {
+        VStack(spacing: 40) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 80)).foregroundStyle(.secondary)
+            Text(message).font(.title3).multilineTextAlignment(.center).frame(maxWidth: 1200)
+            HStack(spacing: 30) {
+                ForEach(actions, id: \.self) { a in
+                    Button(title(a)) { onAction(a) }
+                }
+            }
+        }
+        .padding(80)
+    }
+
+    func title(_ a: ErrorAction) -> String {
+        switch a { case .retry: "Retry"; case .openSettings: "Open Settings"; case .back: "Back" }
+    }
+}

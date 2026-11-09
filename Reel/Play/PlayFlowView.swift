@@ -1,0 +1,102 @@
+import SwiftUI
+import ReelCore
+import ReelPlayerKit
+
+/// Full-screen Play: finding → starting → player, or an error. Owns one engine and one controller.
+struct PlayFlowView: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    let request: PlayRequest
+    @State private var engine: (any PlayerEngine)?
+    @State private var controller: PlayFlowController?
+    @State private var attempt = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let engine, let controller {
+                PlayerScreen(engine: engine, controller: controller, title: request.title, onExit: close)
+                    .opacity(controller.state == .playing ? 1 : 0)
+            }
+            switch controller?.state {
+            case .failed(let f)?:
+                ErrorView(message: Self.message(f), actions: Self.actions(f)) { action in
+                    switch action {
+                    case .retry: attempt += 1
+                    case .openSettings: env.selectedTab = .settings; close()
+                    case .back: close()
+                    }
+                }
+            case .playing?:
+                EmptyView()
+            default:
+                loading
+            }
+        }
+        .task(id: attempt) { await start() }
+        .onDisappear { NowPlayingMarker.set(false); Task { await controller?.exit() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { Task { await controller?.appWentToBackground() } }
+        }
+        .onChange(of: controller?.state) { _, state in NowPlayingMarker.set(state == .playing) }
+    }
+
+    private var loading: some View {
+        ZStack {
+            RemoteImage(path: request.backdropPath, size: .backdrop).ignoresSafeArea().overlay(Color.black.opacity(0.55))
+            VStack(spacing: 30) {
+                ProgressView()
+                Text(controller?.state == .starting ? "Starting…" : "Finding the best file…").font(.title3)
+                if let until = env.slowDownUntil, until > Date() {
+                    Text("Still working: the service asked us to slow down.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .focusable()
+        .onExitCommand { close() }
+    }
+
+    private func start() async {
+        await controller?.exit()
+        let e = engine ?? env.makeEngine()
+        engine = e
+        let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
+                                   resolver: env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
+        controller = c
+        env.log.info("Play pressed: \(request.title) (\(request.media.logName)) resume=\(request.resumeProgress.map { String(format: "%.1f%%", $0) } ?? "no")")
+        await c.start()
+    }
+
+    private func close() {
+        Task { await controller?.exit() }
+        dismiss()
+    }
+
+    static func message(_ f: PlayFailure) -> String {
+        switch f {
+        case .noInternet: "No internet connection."
+        case let .debridNeedsAttention(reason): "Real-Debrid needs attention: \(reason)."
+        case .sourceUnavailable: "Couldn't reach the source list."
+        case .nothingReady: "Nothing is ready on Real-Debrid right now."
+        case .streamFailed: "This file won't play."
+        }
+    }
+
+    static func actions(_ f: PlayFailure) -> [ErrorAction] {
+        switch f {
+        case .noInternet, .sourceUnavailable: [.retry, .back]
+        case .debridNeedsAttention: [.openSettings, .back]
+        case .nothingReady, .streamFailed: [.back]
+        }
+    }
+}
+
+/// Kodi carry-over R4: a file the install script checks so a reinstall never silently kills a movie.
+enum NowPlayingMarker {
+    static let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "now-playing")
+    static func set(_ playing: Bool) {
+        if playing { FileManager.default.createFile(atPath: url.path, contents: Data()) }
+        else { try? FileManager.default.removeItem(at: url) }
+    }
+}

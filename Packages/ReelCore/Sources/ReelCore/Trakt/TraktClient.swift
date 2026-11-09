@@ -113,8 +113,13 @@ public actor TraktClient: TraktScrobbling {
     }
 
     public func isOnWatchlist(_ kind: MediaKind, tmdb: Int) async throws -> Bool {
+        try await watchlistIDs(kind).contains(tmdb)
+    }
+
+    /// TMDb ids on the watchlist ("My List"), newest first as Trakt returns them.
+    public func watchlistIDs(_ kind: MediaKind) async throws -> [Int] {
         let key = kind == .movie ? "movie" : "show"
-        return try await getArray("/sync/watchlist/\(kind == .movie ? "movies" : "shows")").contains { ids($0[key])?["tmdb"] as? Int == tmdb }
+        return try await getArray("/sync/watchlist/\(kind == .movie ? "movies" : "shows")").compactMap { ids($0[key])?["tmdb"] as? Int }
     }
 
     public func setWatchlist(_ kind: MediaKind, tmdb: Int, on: Bool) async throws {
