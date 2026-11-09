@@ -1,0 +1,115 @@
+{
+ "streams": [
+  {
+   "name": "Torrentio\n4k HDR",
+   "title": "The Dark Knight 2008 Bluray IMAX 2160p AV1 HDR10 EN/ITA/FR/ES OPUS.5.1-UH [UserHEVC]\n👤 80 💾 9.54 GB ⚙️ 1337x\n🇬🇧 / 🇮🇹 / 🇪🇸 / 🇫🇷",
+   "infoHash": "6ae0ed5ab38c545dd2ad37556c29e356e0d21ade",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay|av1|10bit|HDR",
+    "filename": "The.Dark.Knight.2008.Bluray.2160p.AV1.HDR10.OPUS.5.1-UH.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k DV",
+   "title": "The Dark Knight 2008 UHD BluRay 2160p TrueHD 5 1 DV HEVC HYBRID REMUX-FraMeSToR\n👤 71 💾 53.75 GB ⚙️ 1337x",
+   "infoHash": "28343685e847b2c7e13f48f11dced699104ac003",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay REMUX|hevc|DV",
+    "filename": "The.Dark.Knight.2008.UHD.BluRay.2160p.TrueHD.5.1.DV.HEVC.HYBRID.REMUX-FraMeSToR.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k HDR",
+   "title": "The.Dark.Knight.2008.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5\n👤 63 💾 21.57 GB ⚙️ ThePirateBay",
+   "infoHash": "a5fc2e0ac62e290c9c62fbd47a2462e96a84f52c",
+   "fileIdx": 2,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay|x265|10bit|HDR",
+    "filename": "The.Dark.Knight.2008.2160p.UHD.BluRay.X265-IAMABLE.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k DV",
+   "title": "The.Dark.Knight.2008.IMAX.UHD.BluRay.2160p.HEVC.DV.DTS-HD.MA.5.1.x265-E\n👤 53 💾 33.12 GB ⚙️ 1337x",
+   "infoHash": "46e817191657e8505b6f85f31116ea2613c16a00",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay|hevc|DV",
+    "filename": "The Dark Knight (2008) 4K.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k DV | HDR",
+   "title": "The.Dark.Knight.2008.IMAX.2160p.10bit.HDR.DV.BluRay.6CH.x265.HEVC-PSA\n👤 32 💾 5.68 GB ⚙️ 1337x",
+   "infoHash": "759ca07141be32f7bad81eccb3a2e914066c680f",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay|hevc|10bit|DV|HDR",
+    "filename": "The.Dark.Knight.2008.IMAX.2160p.10bit.HDR.DV.BluRay.6CH.x265.HEVC-PSA.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k DV | HDR",
+   "title": "Il Cavaliere Oscuro.2008.IMAX.4K.HDR.DV.2160p.BDRemux Ita Eng x265-NAHOM\n👤 32 💾 51.36 GB ⚙️ ilCorSaRoNeRo\n🇬🇧 / 🇮🇹",
+   "infoHash": "dfa72b42e989abadd926f2a6046e46b62fac3e01",
+   "fileIdx": 2,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay REMUX|x265|DV|HDR",
+    "filename": "The.Dark.Knight.2008.IMAX.4K.HDR.DV.2160p.BDRemux Ita Eng x265-NAHOM.mkv"
+   }
+  },
+  {
+   "name": "Torrentio\n4k HDR",
+   "title": "Темный рыцарь / The Dark Knight [2008 UHD BDRemux 2160p HDR10] [IMAX] Dub + MVO + 3x AVO + 2x VO + Original (Eng) + Sub (Rus Eng)\n👤 32 💾 65.19 GB ⚙️ Rutracker\n🇬🇧 / 🇷🇺",
+   "infoHash": "cf39f456828aa3a8014c8a235c2ea5351a845fe6",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BluRay REMUX|10bit|HDR",
+    "filename": "Темный рыцарь.2008.UHD.Blu-Ray.Remux.2160p.mkv"
+   },
+   "sources": [
+    "tracker:http://bt.t-ru.org/ann?magnet",
+    "dht:cf39f456828aa3a8014c8a235c2ea5351a845fe6",
+    "tracker:udp://tracker.opentrackr.org:1337/announce",
+    "tracker:udp://open.stealth.si:80/announce",
+    "tracker:udp://open.demonii.com:1337/announce",
+    "tracker:udp://open.tracker.cl:1337/announce",
+    "tracker:udp://tracker.skynetcloud.site:6969/announce",
+    "tracker:udp://tracker.qu.ax:6969/announce",
+    "tracker:udp://tracker.theoks.net:6969/announce",
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://explodie.org:6969/announce",
+    "tracker:udp://tracker.ducks.party:1984/announce",
+    "tracker:udp://tracker.tryhackx.org:6969/announce",
+    "tracker:udp://tracker.nyaa.vc:6969/announce",
+    "tracker:udp://tracker.dler.org:6969/announce",
+    "tracker:udp://tracker2.dler.org:80/announce",
+    "tracker:http://tracker.dler.com:6969/announce",
+    "tracker:udp://tracker.gmi.gd:6969/announce",
+    "tracker:http://tracker.renfei.net:8080/announce",
+    "tracker:udp://tracker.peerfect.org:6969/announce",
+    "tracker:udp://tracker.opentrackr.com:6969/announce",
+    "tracker:udp://tracker.ilibr.org:6969/announce",
+    "tracker:udp://opentor.net:6969",
+    "tracker:http://bt2.t-ru.org/ann?magnet",
+    "tracker:http://bt3.t-ru.org/ann?magnet",
+    "tracker:http://bt4.t-ru.org/ann?magnet"
+   ]
+  },
+  {
+   "name": "Torrentio\n4k DV | HDR",
+   "title": "The Dark Knight 2008 IMAX 2160p UHD BDRip HEVC 10bit DV HDR DTS-HD.MA.5.1 MUSHR00M\n👤 25 💾 25.13 GB ⚙️ EXT",
+   "infoHash": "5c674d72c93fbbb9cd485da72ceb4370c4930669",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentio|4k|BDRip|hevc|10bit|DV|HDR",
+    "filename": "The Dark Knight 2008 IMAX 2160p UHD BDRip HEVC 10bit DV HDR DTS-HD.MA.5.1 MUSHR00M.mkv"
+   }
+  }
+ ],
+ "cacheMaxAge": 3600,
+ "staleRevalidate": 14400,
+ "staleError": 604800
+}
