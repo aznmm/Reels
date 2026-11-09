@@ -30,3 +30,21 @@ The Engine Test tab lists ranked files for 6 test titles; leaving a video logs a
 ## Kodi carry-over
 
 `docs/kodi-carryover.md` lists every Kodi preference/fix Reel must keep. It overrides the spec where they differ.
+
+## What's built (2026-11-09)
+
+- **Home, Movies, TV Shows** (side menu, Kodi rows and banners), **Search**, **Settings**.
+- **Continue Watching** TV and Movies, **Recommended**, **My List** from Trakt. Hold select on any poster for Play / My List / Mark as Watched / Information.
+- **Player:** subtitles off by default with a one-press toggle (press down), ±10 s, Skip Intro / Skip Recap, **Play Next** at the credits with a 10 s countdown, Back hides the bar before it quits.
+- **Choose Source** on the title page and on "nothing ready" / "won't play" screens.
+- Not yet: Top Shelf (needs an app extension on the free Apple ID; do it together).
+
+## Click test (simulator only)
+
+```bash
+scripts/click-test.sh
+```
+
+Presses the remote through every tab, title page, menu, the player, Play Next and Choose Source in the Apple TV simulator, and saves a screenshot and the focused item for every step in `build/clicktest/`. One test: `ONLY=ReelUITests/ClickTest/testPlayer scripts/click-test.sh`. Never run the UI tests on the real TV: they install a test-runner app, which would take a sideload slot.
+
+The weekly re-sign in `~/Claude/appletv-sideload` refreshes Reel too (installed, not opened, and skipped while a video is playing).
