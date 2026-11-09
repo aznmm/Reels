@@ -40,7 +40,7 @@ struct DeviceCodeView: View {
     }
 }
 
-/// Runs a device sign-in and shows its code until approved, expired or cancelled.
+/// Runs a device sign-in full screen and shows its code until approved, expired or cancelled.
 struct DeviceSignInSheet: View {
     let service: String
     let start: () async throws -> DeviceCodePrompt
@@ -48,23 +48,38 @@ struct DeviceSignInSheet: View {
     let onDone: (Bool) -> Void
     @State private var prompt: DeviceCodePrompt?
     @State private var error: String?
+    @State private var attempt = 0
 
     var body: some View {
-        Group {
-            if let prompt { DeviceCodeView(service: service, prompt: prompt) }
-            else if let error { Text(error).font(.title3) }
-            else { ProgressView("Getting a code…") }
+        VStack(spacing: 50) {
+            Spacer()
+            if let error {
+                Text(error).font(.title3).multilineTextAlignment(.center).frame(maxWidth: 1200)
+            } else if let prompt {
+                DeviceCodeView(service: service, prompt: prompt)
+            } else {
+                ProgressView("Getting a code…")
+            }
+            HStack(spacing: 40) {
+                if error != nil { Button("Try Again") { error = nil; prompt = nil; attempt += 1 } }
+                Button("Cancel") { onDone(false) }
+            }
+            Spacer()
         }
-        .task {
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.92).ignoresSafeArea())
+        .task(id: attempt) {
             do {
                 prompt = try await start()
                 try await wait()
                 onDone(true)
             } catch is CancellationError {
             } catch AuthError.expired {
-                error = "The code expired. Press Back and try again."
+                error = "The code expired. Choose Try Again for a new one."
+            } catch AuthError.denied {
+                error = "Sign-in was declined on \(service)."
             } catch {
-                self.error = "Sign-in failed: \(error.localizedDescription)"
+                self.error = "Couldn't sign in to \(service). Check the internet connection and try again."
             }
         }
     }

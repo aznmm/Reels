@@ -43,7 +43,9 @@ final class AppEnvironment {
     /// Catalog keys ("movie-155") on My List (the Trakt watchlist).
     var myList: Set<String> = []
     var toast: String?
-    var selectedTab: AppTab = .home
+    /// What's playing. One full-screen player for the whole app, presented from the root so it opens from any screen.
+    var playing: PlayRequest?
+    var selectedTab: AppTab = AppTab(rawValue: UserDefaults.standard.string(forKey: "ReelStartTab") ?? "") ?? .home   // launch arg for the click test
     /// Bumped after playback so title pages re-read Trakt progress.
     var progressVersion = 0
     var qualityRules: QualityRules {
@@ -197,7 +199,7 @@ final class AppEnvironment {
     }
 }
 
-enum AppTab: Hashable { case home, movies, tv, search, settings, engineTest }
+enum AppTab: String, Hashable { case home, movies, tv, search, settings, engineTest }
 
 private final class WeakBox: @unchecked Sendable { weak var env: AppEnvironment? }
 private final class RulesBox: @unchecked Sendable { var value = QualityRules.default }

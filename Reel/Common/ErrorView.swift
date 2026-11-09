@@ -6,6 +6,7 @@ struct ErrorView: View {
     let message: String
     let actions: [ErrorAction]
     var onAction: (ErrorAction) -> Void = { _ in }
+    @FocusState private var focused: ErrorAction?
 
     var body: some View {
         VStack(spacing: 40) {
@@ -13,11 +14,13 @@ struct ErrorView: View {
             Text(message).font(.title3).multilineTextAlignment(.center).frame(maxWidth: 1200)
             HStack(spacing: 30) {
                 ForEach(actions, id: \.self) { a in
-                    Button(title(a)) { onAction(a) }
+                    Button(title(a)) { onAction(a) }.focused($focused, equals: a)
                 }
             }
         }
         .padding(80)
+        .defaultFocus($focused, actions.first)
+        .onAppear { focused = actions.first }
     }
 
     func title(_ a: ErrorAction) -> String {

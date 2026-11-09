@@ -9,7 +9,6 @@ struct RowsScreen: View {
     @State private var featured: [CatalogItem] = []
     @State private var content: [String: RowContent] = [:]
     @State private var path = NavigationPath()
-    @State private var playing: PlayRequest?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -18,7 +17,7 @@ struct RowsScreen: View {
                     if env.missingKeys.contains("TMDb") {
                         Text("Add your TMDb key to Config/Secrets.xcconfig and rebuild.").foregroundStyle(.secondary).padding(80)
                     }
-                    FeaturedRow(items: featured, open: open, play: { playing = $0 })
+                    FeaturedRow(items: featured, open: open, play: { env.playing = $0 })
                     if env.accountsChecked && !env.traktSignedIn && rows.contains(where: \.isPersonal) {
                         Button { env.selectedTab = .settings } label: {
                             Label("Sign in to Trakt to see Continue Watching, Recommended and My List", systemImage: "person.crop.circle.badge.plus")
@@ -27,19 +26,18 @@ struct RowsScreen: View {
                         .padding(.horizontal, 80)
                     }
                     ForEach(rows.filter(isVisible)) { spec in
-                        RowView(spec: spec, content: content[spec.id], open: open, play: { playing = $0 })
+                        RowView(spec: spec, content: content[spec.id], open: open, play: { env.playing = $0 })
                     }
                 }
                 .padding(.bottom, 80)
             }
             .scrollClipDisabled()
-            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { playing = $0 }) }
+            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { env.playing = $0 }) }
         }
         .task { await loadAll() }
         .onChange(of: env.traktSignedIn) { Task { await load(rows.filter(\.isPersonal)) } }
         .onChange(of: env.progressVersion) { Task { await load(rows.filter(\.isPersonal)) } }
         .onChange(of: env.myList) { Task { await load(rows.filter { $0.source == .myList }) } }
-        .fullScreenCover(item: $playing, onDismiss: { env.playbackEnded() }) { PlayFlowView(request: $0) }
     }
 
     private func open(_ item: CatalogItem) { path.append(item) }
@@ -101,6 +99,7 @@ private struct FeaturedRow: View {
                             }
                     }
                     .buttonStyle(.card)
+                    .accessibilityLabel(item.title)
                     .catalogMenu(item, open: open, play: play)
                 }
             }
@@ -170,6 +169,7 @@ private struct ContinueCardView: View {
                 }
         }
         .buttonStyle(.card)
+        .accessibilityLabel("\(card.item.title), \(card.subtitle)")
         .catalogMenu(card.item, media: card.entry.media, open: open, play: play, playRequest: { env.playRequest(for: card) })
     }
 }

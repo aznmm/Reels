@@ -7,7 +7,6 @@ struct SearchScreen: View {
     @State private var results: [CatalogItem] = []
     @State private var message: String?
     @State private var path = NavigationPath()
-    @State private var playing: PlayRequest?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -20,7 +19,7 @@ struct SearchScreen: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(250), spacing: 48), count: 6), spacing: 60) {
                     ForEach(results) { item in
                         VStack(alignment: .leading, spacing: 12) {
-                            PosterCard(item: item, open: { path.append($0) }, play: { playing = $0 })
+                            PosterCard(item: item, open: { path.append($0) }, play: { env.playing = $0 })
                             Text(item.title).font(.caption).lineLimit(1)
                             Text(item.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(.secondary)
                         }
@@ -30,7 +29,7 @@ struct SearchScreen: View {
                 .padding(.horizontal, 60)
             }
             .searchable(text: $query, prompt: "Movies and shows")
-            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { playing = $0 }) }
+            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { env.playing = $0 }) }
         }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
@@ -44,6 +43,5 @@ struct SearchScreen: View {
                 if !Task.isCancelled { message = "Search isn't working right now." }
             }
         }
-        .fullScreenCover(item: $playing, onDismiss: { env.playbackEnded() }) { PlayFlowView(request: $0) }
     }
 }

@@ -33,6 +33,7 @@ struct PosterCard: View {
                 }
         }
         .buttonStyle(.card)
+        .accessibilityLabel(item.title)
         .catalogMenu(item, open: open, play: play)
     }
 }

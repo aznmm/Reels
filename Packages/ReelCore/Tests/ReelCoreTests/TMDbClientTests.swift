@@ -25,6 +25,13 @@ struct TMDbClientTests {
         TMDbClient(http: mock, token: "test-token", cache: ResponseCache(directory: tempDir()), log: testLog)
     }
 
+    @Test func searchPutsTheWellKnownTitleFirst() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/search/multi"), json: #"{"results":[{"id":1,"media_type":"movie","title":"Phantom of the Office","vote_count":3,"popularity":0.5,"poster_path":"/a.jpg"},{"id":2,"media_type":"tv","name":"The Office","vote_count":12,"popularity":2,"poster_path":"/b.jpg"},{"id":2316,"media_type":"tv","name":"The Office","vote_count":4500,"popularity":300,"poster_path":"/c.jpg"},{"id":9,"media_type":"tv","name":"The Office","vote_count":0,"popularity":0.1}]}"#)
+        let ids = try await client(mock).search("the office").map(\.id)
+        #expect(ids == [2316, 2, 1, 9])
+    }
+
     @Test func searchDropsPeople() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("/search/multi"), json: try fixtureString("tmdb-search.json"))

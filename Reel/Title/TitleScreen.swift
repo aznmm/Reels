@@ -48,7 +48,7 @@ struct TitleScreen: View {
         let rating = movie?.rating ?? show?.rating ?? 0
         if rating > 0 { parts.append(String(format: "★ %.1f", rating)) }
         if let r = movie?.runtimeMinutes { parts.append("\(r / 60)h \(r % 60)m") }
-        if let s = show { parts.append("\(s.seasons.filter { $0.number > 0 }.count) seasons") }
+        if let s = show { let n = s.seasons.filter { $0.number > 0 }.count; parts.append(n == 1 ? "1 season" : "\(n) seasons") }
         parts += (movie?.genres ?? show?.genres ?? []).prefix(3)
         return parts.joined(separator: " · ")
     }

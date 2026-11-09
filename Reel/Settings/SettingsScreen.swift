@@ -8,7 +8,16 @@ struct SettingsScreen: View {
 
     var body: some View {
         @Bindable var env = env
-        NavigationStack {
+        HStack(alignment: .top, spacing: 80) {
+            // Left: what Reel is and how it's set up (always visible; plain text in a tvOS list can't be scrolled to).
+            VStack(spacing: 24) {
+                Image(systemName: "play.tv").font(.system(size: 220)).foregroundStyle(.secondary).padding(.top, 120)
+                Text("Reel \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.title3.bold())
+                Text("Player: \(env.makeEngineName())").foregroundStyle(.secondary)
+                Text("Subtitles start off. In the player, press down for Subtitles and Audio.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .frame(width: 640)
             List {
                 Section("Real-Debrid") {
                     if let a = env.rdAccount {
@@ -45,23 +54,20 @@ struct SettingsScreen: View {
                         env.tmdbCache.clear(); URLCache.shared.removeAllCachedResponses(); env.showToast("Cache cleared")
                     }
                 }
-                Section("About") {
-                    Text("Reel \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · \(env.makeEngineName())")
-                    Text("Log: Library/Caches/reel.log").foregroundStyle(.secondary)
-                    Text("Subtitles start off; press down in the player to turn them on.").foregroundStyle(.secondary)
-                }
             }
-            .navigationTitle("Settings")
         }
+        .padding(.horizontal, 80)
         .fullScreenCover(item: $signIn) { service in
             switch service {
             case .rd:
-                DeviceSignInSheet(service: "Real-Debrid", start: { try await env.rdAuth.startSignIn() }, wait: { try await env.rdAuth.waitForApproval() }) { _ in
-                    signIn = nil; Task { await env.refreshAccounts() }
+                DeviceSignInSheet(service: "Real-Debrid", start: { try await env.rdAuth.startSignIn() }, wait: { try await env.rdAuth.waitForApproval() }) { ok in
+                    signIn = nil
+                    Task { await env.refreshAccounts(); if ok { env.showToast("Signed in to Real-Debrid") } }
                 }
             case .trakt:
-                DeviceSignInSheet(service: "Trakt", start: { try await env.traktAuth.startSignIn() }, wait: { try await env.traktAuth.waitForApproval() }) { _ in
-                    signIn = nil; Task { await env.refreshAccounts() }
+                DeviceSignInSheet(service: "Trakt", start: { try await env.traktAuth.startSignIn() }, wait: { try await env.traktAuth.waitForApproval() }) { ok in
+                    signIn = nil
+                    Task { await env.refreshAccounts(); if ok { env.showToast("Signed in to Trakt as \(env.traktUser ?? "you")") } }
                 }
             }
         }

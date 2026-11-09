@@ -33,6 +33,7 @@ struct ReelApp: App {
                 }
             }
             .animation(.easeInOut, value: env.toast)
+            .fullScreenCover(item: $env.playing, onDismiss: { env.playbackEnded() }) { PlayFlowView(request: $0).environment(env) }
             .environment(env)
             .task { await env.launch() }
         }

@@ -77,6 +77,8 @@ public actor TMDbClient {
         let poster_path: String?
         let backdrop_path: String?
         let overview: String?
+        var vote_count: Int? = nil
+        var popularity: Double? = nil
         func catalog(defaultKind: MediaKind?) -> CatalogItem? {
             let kind: MediaKind? = switch media_type { case "movie": .movie; case "tv": .show; case nil: defaultKind; default: nil }
             guard let kind else { return nil }
@@ -101,7 +103,18 @@ public actor TMDbClient {
     // MARK: API
     public func search(_ query: String) async throws -> [CatalogItem] {
         let page: Page = try await get("/search/multi", ["query": query, "include_adult": "false"], cached: false)
-        return page.results.compactMap { $0.catalog(defaultKind: nil) }
+        // TMDb's own order often puts obscure exact matches first ("the office" → a 1996 short); rank by how well known it is.
+        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+        func score(_ r: Item) -> Double {
+            let name = (r.title ?? r.name ?? "").lowercased()
+            return log10(Double(r.vote_count ?? 0) + 1) + 0.5 * log10((r.popularity ?? 0) + 1)
+                + (name == q ? 1.5 : name.hasPrefix(q) ? 0.5 : 0) - (r.poster_path == nil ? 1 : 0)
+        }
+        let ranked = page.results.enumerated().sorted { a, b in
+            let (sa, sb) = (score(a.element), score(b.element))
+            return sa != sb ? sa > sb : a.offset < b.offset
+        }
+        return ranked.compactMap { $0.element.catalog(defaultKind: nil) }
     }
 
     /// Any list endpoint returning `results` (trending, popular, discover, recommendations…).

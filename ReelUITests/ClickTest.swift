@@ -1,0 +1,111 @@
+import XCTest
+
+/// Full click test: walks every tab, row, card, menu and Back path with the Siri Remote and saves a
+/// screenshot plus the focused element at each step. Simulator only (never run on the TV: it would
+/// install a test-runner app and use a sideload slot).
+/// Run: scripts/click-test.sh  → build/clicktest/NN-name.png and build/clicktest/steps.txt
+@MainActor
+final class ClickTest: XCTestCase {
+    let app = XCUIApplication()
+    let remote = XCUIRemote.shared
+    var n = 0
+    var log = ""
+    lazy var dir: URL = {
+        let d = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CLICKTEST_DIR"] ?? NSTemporaryDirectory() + "clicktest")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    override func setUp() { continueAfterFailure = true }
+
+    func focused() -> String {
+        let e = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        guard e.exists else { return "(nothing focused)" }
+        let label = e.label.isEmpty ? e.identifier : e.label
+        return "\(e.elementType.rawValue):\(label.isEmpty ? "(no label)" : label)"
+    }
+
+    func step(_ name: String, shot: Bool = true, wait: TimeInterval = 1.2) {
+        Thread.sleep(forTimeInterval: wait)
+        n += 1
+        let line = String(format: "%@ %02d %@ | focus=%@ | state=%d", prefix, n, name, focused(), app.state.rawValue)
+        log += line + "\n"
+        if shot {
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            try? png.write(to: dir.appending(path: String(format: "%@-%02d-%@.png", prefix, n, name)))
+        }
+        try? log.write(to: dir.appending(path: "steps-\(prefix).txt"), atomically: true, encoding: .utf8)
+    }
+
+    func press(_ b: XCUIRemote.Button, _ times: Int = 1) { for _ in 0..<times { remote.press(b); Thread.sleep(forTimeInterval: 0.35) } }
+
+    func launch(_ tab: String) {
+        app.launchArguments = ["-ReelStartTab", tab]
+        app.launch()
+        prefix = tab
+        step("launch", wait: 7)
+    }
+    var prefix = ""
+
+    func testHome() {
+        launch("home")
+        press(.right, 2); step("banner-right2")
+        press(.left, 2)
+        for i in 1...8 { press(.down); step("down\(i)", shot: i % 2 == 1) }
+        press(.right, 6); step("row-right6")
+        press(.up, 3); step("up3")
+        press(.up, 12); step("top")
+        press(.up); step("above-top")              // should reach the tab bar
+        press(.menu); step("menu-from-tabbar", wait: 2)
+    }
+
+    func testMovieTitle() {
+        launch("movies")
+        press(.down, 2); step("row1")
+        press(.select); step("title", wait: 3)
+        for i in 1...4 { press(.down); step("down\(i)") }
+        press(.right); step("right")
+        press(.up, 4); step("back-up")
+        press(.select); step("play", wait: 8)       // no Real-Debrid in the simulator: must explain, not hang
+        press(.menu); step("play-back", wait: 2)
+        press(.menu); step("title-back", wait: 2)
+        remote.press(.select, forDuration: 1.6); step("longpress", wait: 1)
+        press(.down); step("longpress-down")
+        press(.down); step("longpress-down2")
+        press(.menu); step("longpress-closed")
+        for i in 1...6 { press(.down); step("hub-down\(i)", shot: i % 3 == 0) }
+    }
+
+    func testShowTitle() {
+        launch("tv")
+        press(.down, 2); step("row1")
+        press(.select); step("show", wait: 3)
+        for i in 1...6 { press(.down); step("down\(i)") }
+        press(.right); step("right")
+        press(.right); step("right2")
+        press(.down, 2); step("episodes-down2")
+        press(.up, 10); step("back-top")
+        press(.menu); step("back", wait: 2)
+    }
+
+    func testSearch() {
+        launch("search")
+        let field = app.searchFields.firstMatch
+        if field.waitForExistence(timeout: 3) { field.typeText("the office"); step("typed", wait: 3) } else { step("no-field") }
+        press(.down, 3); step("results-down3")
+        press(.select); step("open-result", wait: 3)
+        press(.menu); step("result-back", wait: 2)
+        remote.press(.select, forDuration: 1.6); step("longpress", wait: 1)
+        press(.menu); step("longpress-closed")
+    }
+
+    func testSettings() {
+        launch("settings")
+        for i in 1...6 { press(.down); step("down\(i)", shot: i % 2 == 0) }
+        press(.up, 8); step("top")
+        press(.select); step("rd-signin", wait: 4)
+        press(.select); step("rd-cancel", wait: 2)
+        press(.down); press(.select); step("trakt-signin", wait: 4)
+        press(.menu); step("trakt-back", wait: 2)
+    }
+}

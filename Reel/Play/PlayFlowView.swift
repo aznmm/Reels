@@ -11,6 +11,8 @@ struct PlayFlowView: View {
     @State private var engine: (any PlayerEngine)?
     @State private var controller: PlayFlowController?
     @State private var attempt = 0
+    /// A problem found before any work starts (no Real-Debrid sign-in), shown at once.
+    @State private var preflight: PlayFailure?
 
     var body: some View {
         ZStack {
@@ -19,7 +21,7 @@ struct PlayFlowView: View {
                 PlayerScreen(engine: engine, controller: controller, title: request.title, onExit: close)
                     .opacity(controller.state == .playing ? 1 : 0)
             }
-            switch controller?.state {
+            switch preflight.map(PlayFlowState.failed) ?? controller?.state {
             case .failed(let f)?:
                 ErrorView(message: Self.message(f), actions: Self.actions(f)) { action in
                     switch action {
@@ -59,7 +61,12 @@ struct PlayFlowView: View {
 
     private func start() async {
         await controller?.exit()
+        if !env.rdSignedIn { preflight = .debridNeedsAttention("signed out"); return }
+        preflight = nil
+        await Task.yield()                     // let the loading screen draw before the engine spins up
+        let made = Date()
         let e = engine ?? env.makeEngine()
+        if engine == nil { env.log.info("engine ready in \(String(format: "%.2f", Date().timeIntervalSince(made))) s") }
         engine = e
         let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
                                    resolver: env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
@@ -76,7 +83,8 @@ struct PlayFlowView: View {
     static func message(_ f: PlayFailure) -> String {
         switch f {
         case .noInternet: "No internet connection."
-        case let .debridNeedsAttention(reason): "Real-Debrid needs attention: \(reason)."
+        case let .debridNeedsAttention(reason):
+            reason == "signed out" ? "Sign in to Real-Debrid to play. It takes a minute in Settings." : "Real-Debrid needs attention: \(reason)."
         case .sourceUnavailable: "Couldn't reach the source list."
         case .nothingReady: "Nothing is ready on Real-Debrid right now."
         case .streamFailed: "This file won't play."
