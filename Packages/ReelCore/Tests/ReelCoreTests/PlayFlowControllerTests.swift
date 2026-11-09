@@ -85,6 +85,19 @@ struct PlayFlowControllerTests {
         #expect(c.state == .failed(.streamFailed))
     }
 
+    @Test func firstFileFailingKeepsTheResumeSpot() async {   // final review F3
+        let engine = FakePlaybackEngine(); engine.durationAfterLoad = 3000
+        let a = stream("a"), b = stream("b")
+        engine.failURLs = [a.url]
+        let reporter = RecordingReporter()
+        let c = make(FakeResolver(plan: PlayPlan(stream: a, backups: [b])), engine: engine, reporter: reporter, resume: 40, runtime: 50)
+        await c.start()
+        #expect(c.state == .playing)
+        #expect(engine.loads.last?.0 == b.url)
+        #expect(engine.loads.last?.1 == 1200)                 // backup starts at the resume spot, not at 0
+        #expect(await reporter.events.first.map { [$0.0 == .start, $0.1 == 40] } == [true, true])
+    }
+
     @Test func noBackupFailsImmediately() async {
         let engine = FakePlaybackEngine(); engine.duration = 6000
         let c = make(FakeResolver(plan: PlayPlan(stream: stream("a"), backups: [])), engine: engine, reporter: RecordingReporter())
@@ -201,5 +214,12 @@ struct NextEpisodeTests {
         #expect(NextEpisode.after(season: 1, episode: 10, seasons: seasons) == EpisodeKey(season: 2, episode: 1))
         #expect(NextEpisode.after(season: 2, episode: 8, seasons: seasons) == nil)   // season 3 announced, no episodes
         #expect(NextEpisode.after(season: 0, episode: 2, seasons: seasons) == nil)   // no Play Next out of specials
+    }
+
+    @Test func neverIntoAnEpisodeThatHasNotAired() {   // final review F4
+        let last = EpisodeKey(season: 2, episode: 4)
+        #expect(NextEpisode.after(season: 2, episode: 3, seasons: seasons, lastAired: last) == EpisodeKey(season: 2, episode: 4))
+        #expect(NextEpisode.after(season: 2, episode: 4, seasons: seasons, lastAired: last) == nil)
+        #expect(NextEpisode.after(season: 1, episode: 10, seasons: seasons, lastAired: last) == EpisodeKey(season: 2, episode: 1))
     }
 }

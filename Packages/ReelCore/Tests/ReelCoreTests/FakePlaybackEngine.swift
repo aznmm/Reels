@@ -19,7 +19,14 @@ final class FakePlaybackEngine: PlaybackEngine {
     var stateWhenSeeked: [String] = []
     var onSeek: ((TimeInterval) -> Void)?
 
-    func load(url: URL, startAt: TimeInterval) async { loads.append((url, startAt)); status = .playing; currentTime = startAt }
+    var failURLs: Set<URL> = []
+    var durationAfterLoad: TimeInterval?
+    func load(url: URL, startAt: TimeInterval) async {
+        loads.append((url, startAt))
+        if failURLs.contains(url) { status = .failed("boom"); return }
+        status = .playing; currentTime = startAt
+        if let d = durationAfterLoad { duration = d }
+    }
     func play() { status = .playing }
     func pause() { status = .paused }
     func seek(to seconds: TimeInterval) async { seeks.append(seconds); currentTime = seconds; onSeek?(seconds) }

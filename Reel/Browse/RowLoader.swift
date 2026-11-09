@@ -142,7 +142,7 @@ extension AppEnvironment {
     /// P5: the episode after this one, ready to play (resumes if it was started). Nil for movies and the last episode.
     func nextEpisodeRequest(after request: PlayRequest) async -> PlayRequest? {
         guard case let .episode(showID, imdb, s, e) = request.media, let show = try? await tmdb.show(showID),
-              let next = NextEpisode.after(season: s, episode: e, seasons: show.seasons) else { return nil }
+              let next = NextEpisode.after(season: s, episode: e, seasons: show.seasons, lastAired: show.lastAired) else { return nil }
         let media = MediaRef.episode(showTmdb: showID, showImdb: imdb, season: next.season, episode: next.episode)
         let progress = traktSignedIn ? (try? await trakt.progress(for: media)) ?? nil : nil
         let model = PlayButtonModel.make(progress: progress, runtimeMinutes: show.episodeRuntimeMinutes, episode: next)

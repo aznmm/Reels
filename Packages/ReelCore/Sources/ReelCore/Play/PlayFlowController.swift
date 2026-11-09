@@ -74,15 +74,18 @@ public struct SkipPrompt: Sendable, Equatable {
         // R2: start near the spot using the catalog runtime, then correct with the real duration (R1: before scrobble start).
         let estimate = (resumeProgress ?? 0) / 100 * Double((runtimeMinutes ?? 0) * 60)
         await engine.load(url: plan.stream.url, startAt: estimate)
-        while engine.duration <= 0, !exited {
-            if case .failed = engine.status { break }
-            try? await Task.sleep(for: .seconds(durationPoll))
-        }
+        await waitForDuration()
         guard !exited else { return }
         if case let .failed(message) = engine.status {
+            // Try the backup here, at the resume spot, and only report start once something plays (R1).
             log.error("first file failed to start: \(message)")
-            engineStatusChanged()
-            if case .failed = state { return }
+            guard let backup = plan.backups.first else { log.error("stream failed twice for \(media.logName)"); state = .failed(.streamFailed); return }
+            usedBackup = true
+            log.info("trying backup at \(Int(estimate)) s: \(backup.fileName)")
+            await engine.load(url: backup.url, startAt: estimate)
+            await waitForDuration()
+            guard !exited else { return }
+            if case .failed = engine.status { log.error("stream failed twice for \(media.logName)"); state = .failed(.streamFailed); return }
         }
         if let p = resumeProgress, engine.duration > 0 {
             let target = p / 100 * engine.duration
@@ -94,11 +97,19 @@ public struct SkipPrompt: Sendable, Equatable {
         startCheckpoints()
     }
 
+    private func waitForDuration() async {
+        while engine.duration <= 0, !exited {
+            if case .failed = engine.status { return }
+            try? await Task.sleep(for: .seconds(durationPoll))
+        }
+    }
+
     public func engineStatusChanged() {
         if engine.currentTime > 0 { lastKnownTime = engine.currentTime }
         switch engine.status {
         case .failed:
-            guard state == .playing || state == .starting, !switching else { return }
+            // While starting, start() handles failures itself (so the backup also gets the resume spot).
+            guard state == .playing, !switching else { return }
             if let backup = plan?.backups.first, !usedBackup {
                 usedBackup = true
                 switching = true

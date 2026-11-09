@@ -37,7 +37,7 @@ struct RowsScreen: View {
         .task { await loadAll() }
         .onChange(of: env.traktSignedIn) { Task { await load(rows.filter(\.isPersonal)) } }
         .onChange(of: env.progressVersion) { Task { await load(rows.filter(\.isPersonal)) } }
-        .onChange(of: env.myList) { Task { await load(rows.filter { $0.source == .myList }) } }
+        .onChange(of: env.myListVersion) { Task { await load(rows.filter { $0.source == .myList }) } }
     }
 
     private func open(_ item: CatalogItem) { path.append(item) }
@@ -117,6 +117,7 @@ private struct RowView: View {
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
     @Environment(AppEnvironment.self) private var env
+    private var isRecommended: Bool { if case .recommended = spec.source { true } else { false } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -130,7 +131,8 @@ private struct RowView: View {
                             continuing ? Placeholder(width: 480, height: 270) : Placeholder(width: 250, height: 375)
                         }
                     case let .posters(items):
-                        ForEach(items) { PosterCard(item: $0, open: open, play: play) }
+                        // L5: Recommended drops a title the moment it's added to My List.
+                        ForEach(isRecommended ? items.filter { !env.isOnMyList($0) } : items) { PosterCard(item: $0, open: open, play: play) }
                     case let .continuing(cards):
                         ForEach(cards) { card in ContinueCardView(card: card, open: open, play: play) }
                     }

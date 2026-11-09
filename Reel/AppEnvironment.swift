@@ -46,6 +46,8 @@ final class AppEnvironment {
     var accountsChecked = false
     /// Catalog keys ("movie-155") on My List (the Trakt watchlist).
     var myList: Set<String> = []
+    /// Bumped after Trakt confirms a My List change.
+    var myListVersion = 0
     var toast: String?
     /// What's playing. One full-screen player for the whole app, presented from the root so it opens from any screen.
     var playing: PlayRequest?
@@ -89,8 +91,12 @@ final class AppEnvironment {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         tmdbCache = ResponseCache(directory: caches.appending(path: "tmdb"))
         tmdb = TMDbClient(http: http, token: tmdbToken, cache: tmdbCache, log: log)
-        traktAuth = TraktAuth(http: http, store: tokens, clientID: traktID, clientSecret: traktSecret)
-        trakt = TraktClient(http: http, auth: traktAuth, clientID: traktID, log: log)
+        // Trakt often answers 429 with Retry-After ~150 s right after a sync (R6): wait up to 5 min for it.
+        let traktHTTP = RateLimitedClient(base: URLSessionHTTPClient(), maxWait: 300, onLongWait: { seconds in
+            Task { @MainActor in box.env?.slowDownUntil = Date() + seconds }
+        })
+        traktAuth = TraktAuth(http: traktHTTP, store: tokens, clientID: traktID, clientSecret: traktSecret)
+        trakt = TraktClient(http: traktHTTP, auth: traktAuth, clientID: traktID, log: log)
         reporter = ScrobbleReporter(trakt: trakt, queueURL: caches.appending(path: "scrobble-queue.json"), log: log)
         segments = SegmentClient(http: http, log: log)
         box.env = self
@@ -102,6 +108,7 @@ final class AppEnvironment {
 
     /// Launch: send scrobbles left over from a killed session, then read both accounts.
     func launch() async {
+        NowPlayingMarker.set(false)            // a kill mid-play leaves it behind and blocks every reinstall
         await reporter.flushQueue()
         await refreshAccounts()
     }
@@ -110,29 +117,36 @@ final class AppEnvironment {
         rdSignedIn = await rdAuth.isSignedIn
         rdAccount = rdSignedIn ? try? await debrid.account() : nil
         if let a = rdAccount { log.info("Real-Debrid signed in as \(a.username), premium=\(a.isPremium)") }
-        traktSignedIn = await traktAuth.isSignedIn
-        if traktSignedIn {
+        if await traktAuth.isSignedIn {
             do {
-                traktUser = try await trakt.username()       // R5: prove the token works
-                log.info("Trakt signed in as \(traktUser ?? "?")")
-                await refreshMyList()
+                let user = try await trakt.username()         // R5: prove the token works
+                // My List first, then flip signed-in: Recommended loads on that flip and must leave My List out.
+                myList = await loadMyList()
+                traktUser = user
+                traktSignedIn = true
+                log.info("Trakt signed in as \(user)")
             } catch AuthError.signedOut {
-                traktSignedIn = false; traktUser = nil
+                traktSignedIn = false; traktUser = nil; myList = []
             } catch {
                 log.error("Trakt check failed: \(error)")
+                traktSignedIn = true                          // keep the token; probably offline
             }
         } else {
-            traktUser = nil; myList = []
+            traktSignedIn = false; traktUser = nil; myList = []
         }
         accountsChecked = true
     }
 
     func refreshMyList() async {
         guard traktSignedIn else { return }
+        myList = await loadMyList()
+    }
+
+    private func loadMyList() async -> Set<String> {
         async let movies = try? trakt.watchlistIDs(.movie)
         async let shows = try? trakt.watchlistIDs(.show)
         let (m, s) = await (movies ?? [], shows ?? [])
-        myList = Set(m.map { "movie-\($0)" } + s.map { "show-\($0)" })
+        return Set(m.map { "movie-\($0)" } + s.map { "show-\($0)" })
     }
 
     func isOnMyList(_ item: CatalogItem) -> Bool { myList.contains(item.key) }
@@ -145,6 +159,7 @@ final class AppEnvironment {
         do {
             try await trakt.setWatchlist(item.kind, tmdb: item.id, on: adding)
             showToast(adding ? "Added to My List" : "Removed from My List")
+            myListVersion += 1                                   // the My List row reloads once Trakt has it
         } catch {
             if adding { myList.remove(item.key) } else { myList.insert(item.key) }
             showToast("Couldn't update My List")

@@ -37,6 +37,8 @@ public struct ShowDetails: Sendable, Equatable {
     public let rating: Double
     public let genres: [String]
     public let episodeRuntimeMinutes: Int?
+    /// Newest aired episode (TMDb last_episode_to_air); Play Next never goes past it.
+    public var lastAired: EpisodeKey? = nil
 }
 public struct Episode: Sendable, Equatable, Identifiable, Hashable {
     public let id: Int
@@ -94,6 +96,8 @@ public actor TMDbClient {
         struct Season: Decodable { let season_number: Int; let episode_count: Int?; let name: String? }
         struct External: Decodable { let imdb_id: String? }
         let vote_average: Double?; let genres: [Genre]?; let seasons: [Season]?; let external_ids: External?; let episode_run_time: [Int]?
+        struct Aired: Decodable { let season_number: Int; let episode_number: Int }
+        var last_episode_to_air: Aired? = nil
     }
     struct SeasonBody: Decodable {
         struct E: Decodable { let id: Int; let season_number: Int; let episode_number: Int; let name: String?; let overview: String?; let still_path: String?; let runtime: Int? }
@@ -137,7 +141,8 @@ public actor TMDbClient {
         let seasons = (s.seasons ?? []).map { SeasonSummary(number: $0.season_number, episodeCount: $0.episode_count ?? 0, name: $0.name ?? "Season \($0.season_number)") }
         let ordered = seasons.filter { $0.number > 0 }.sorted { $0.number < $1.number } + seasons.filter { $0.number == 0 }
         return ShowDetails(item: item.catalog(defaultKind: .show)!, imdbID: s.external_ids?.imdb_id, seasons: ordered,
-                           rating: s.vote_average ?? 0, genres: s.genres?.map(\.name) ?? [], episodeRuntimeMinutes: s.episode_run_time?.first)
+                           rating: s.vote_average ?? 0, genres: s.genres?.map(\.name) ?? [], episodeRuntimeMinutes: s.episode_run_time?.first,
+                           lastAired: s.last_episode_to_air.map { EpisodeKey(season: $0.season_number, episode: $0.episode_number) })
     }
 
     public func season(show id: Int, number: Int) async throws -> [Episode] {
