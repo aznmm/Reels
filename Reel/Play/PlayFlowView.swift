@@ -13,12 +13,15 @@ struct PlayFlowView: View {
     @State private var attempt = 0
     /// A problem found before any work starts (no Real-Debrid sign-in), shown at once.
     @State private var preflight: PlayFailure?
+    /// P5: the next episode, looked up when playback starts.
+    @State private var next: PlayRequest?
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let engine, let controller {
-                PlayerScreen(engine: engine, controller: controller, title: request.title, onExit: close)
+                PlayerScreen(engine: engine, controller: controller, title: request.title, next: next,
+                             onPlayNext: { if let next { env.playing = next } }, onExit: close)
                     .opacity(controller.state == .playing ? 1 : 0)
             }
             switch preflight.map(PlayFlowState.failed) ?? controller?.state {
@@ -76,6 +79,12 @@ struct PlayFlowView: View {
         let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
                                    resolver: testResolver ?? env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
         controller = c
+        #if DEBUG
+        let noPlayNext = UserDefaults.standard.bool(forKey: "ReelNoPlayNext")   // click test of the bare player
+        #else
+        let noPlayNext = false
+        #endif
+        if next == nil && !noPlayNext { Task { next = await env.nextEpisodeRequest(after: request) } }
         env.log.info("Play pressed: \(request.title) (\(request.media.logName)) resume=\(request.resumeProgress.map { String(format: "%.1f%%", $0) } ?? "no")")
         await c.start()
     }

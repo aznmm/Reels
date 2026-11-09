@@ -166,6 +166,17 @@ struct PlayFlowControllerTests {
         engine.currentTime = 2810
         #expect(c.creditsReached)
     }
+
+    @Test func creditsTimeBeyondTheFileFallsBackTo90sBeforeEnd() async {
+        let engine = FakePlaybackEngine(); engine.duration = 1300
+        let c = make(FakeResolver(plan: PlayPlan(stream: stream("a"), backups: [])), engine: engine, reporter: RecordingReporter())
+        await c.start()
+        c.segments = PlaybackSegments(intro: nil, recaps: [], creditsStart: 5000)   // wrong cut of the episode
+        engine.currentTime = 1200
+        #expect(c.creditsReached == false)
+        engine.currentTime = 1215
+        #expect(c.creditsReached)
+    }
 }
 
 struct PlayButtonModelTests {
@@ -179,5 +190,16 @@ struct PlayButtonModelTests {
         #expect(PlayButtonModel.make(progress: nil, runtimeMinutes: 47, episode: EpisodeKey(season: 2, episode: 6)).primaryTitle == "Play S2 E6")
         #expect(PlayButtonModel.make(progress: 25.6, runtimeMinutes: 47, episode: EpisodeKey(season: 2, episode: 5)).primaryTitle == "Resume S2 E5 12:01")
         #expect(PlayButtonModel.make(progress: 30, runtimeMinutes: nil, episode: nil).primaryTitle == "Resume")
+    }
+}
+
+struct NextEpisodeTests {
+    let seasons = [SeasonSummary(number: 1, episodeCount: 10, name: "S1"), SeasonSummary(number: 2, episodeCount: 8, name: "S2"),
+                   SeasonSummary(number: 3, episodeCount: 0, name: "S3"), SeasonSummary(number: 0, episodeCount: 5, name: "Specials")]
+    @Test func nextInSeasonThenNextSeasonThenNone() {
+        #expect(NextEpisode.after(season: 1, episode: 3, seasons: seasons) == EpisodeKey(season: 1, episode: 4))
+        #expect(NextEpisode.after(season: 1, episode: 10, seasons: seasons) == EpisodeKey(season: 2, episode: 1))
+        #expect(NextEpisode.after(season: 2, episode: 8, seasons: seasons) == nil)   // season 3 announced, no episodes
+        #expect(NextEpisode.after(season: 0, episode: 2, seasons: seasons) == nil)   // no Play Next out of specials
     }
 }

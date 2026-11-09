@@ -137,3 +137,19 @@ extension AppEnvironment {
 extension Array where Element: Hashable {
     func uniqued() -> [Element] { var seen = Set<Element>(); return filter { seen.insert($0).inserted } }
 }
+
+extension AppEnvironment {
+    /// P5: the episode after this one, ready to play (resumes if it was started). Nil for movies and the last episode.
+    func nextEpisodeRequest(after request: PlayRequest) async -> PlayRequest? {
+        guard case let .episode(showID, imdb, s, e) = request.media, let show = try? await tmdb.show(showID),
+              let next = NextEpisode.after(season: s, episode: e, seasons: show.seasons) else { return nil }
+        let media = MediaRef.episode(showTmdb: showID, showImdb: imdb, season: next.season, episode: next.episode)
+        let progress = traktSignedIn ? (try? await trakt.progress(for: media)) ?? nil : nil
+        let model = PlayButtonModel.make(progress: progress, runtimeMinutes: show.episodeRuntimeMinutes, episode: next)
+        let episodeTitle = (try? await tmdb.season(show: showID, number: next.season))?.first { $0.number == next.episode }?.title
+        var r = PlayRequest(media: media, resumeProgress: model.resumeProgress, runtimeMinutes: show.episodeRuntimeMinutes,
+                            title: "\(show.item.title) S\(next.season) E\(next.episode)", backdropPath: request.backdropPath ?? show.item.backdropPath)
+        r.subtitle = episodeTitle
+        return r
+    }
+}

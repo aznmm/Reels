@@ -11,6 +11,8 @@ struct PlayRequest: Identifiable, Equatable {
     let backdropPath: String?
     var buttonTitle = "Play"
     var showsPlayFromStart = false
+    /// Episode name, shown on the Play Next card.
+    var subtitle: String?
     var id: String { media.key + "-\(resumeProgress ?? -1)" }
 }
 

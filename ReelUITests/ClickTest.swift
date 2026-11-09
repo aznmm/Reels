@@ -111,7 +111,7 @@ final class ClickTest: XCTestCase {
 
     func testPlayer() {
         // 52 s 1080p sample. Intro for The Office S2 E1 is marked 0–31 s, so Skip Intro shows at once.
-        app.launchArguments = ["-ReelStartTab", "tv", "-ReelAutoPlay", "office",
+        app.launchArguments = ["-ReelStartTab", "tv", "-ReelAutoPlay", "office", "-ReelNoPlayNext", "YES",
                                "-ReelTestStream", "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"]
         app.launch()
         prefix = "player"
@@ -128,5 +128,24 @@ final class ClickTest: XCTestCase {
         press(.menu); step("back-hides-bar", wait: 1)  // must NOT quit the video
         step("ended", wait: 24)                      // player should close itself at the end
         press(.menu); step("menu1", wait: 2)
+    }
+
+    /// The 52 s sample is shorter than 90 s, so the Play Next card is up from the start.
+    func testPlayNext() {
+        let args = ["-ReelStartTab", "tv", "-ReelAutoPlay", "office",
+                    "-ReelTestStream", "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"]
+        app.launchArguments = args
+        app.launch()
+        prefix = "playnext"
+        step("card", wait: 7)
+        press(.menu); step("back-dismisses-card", wait: 1.5)   // still playing, card gone
+        press(.menu); step("back-exits", wait: 2)
+        app.terminate()
+        app.launchArguments = args
+        app.launch()
+        step("card-again", wait: 6)
+        step("countdown-done", wait: 12)                       // next episode should be starting
+        step("next-playing", wait: 8)
+        press(.menu); step("exit", wait: 2)
     }
 }

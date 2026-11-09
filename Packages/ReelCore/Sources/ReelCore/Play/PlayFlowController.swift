@@ -165,7 +165,8 @@ public struct SkipPrompt: Sendable, Equatable {
     /// True once the credits start (or 90 s before the end without a credits time): Play Next shows (stage 4).
     public var creditsReached: Bool {
         guard state == .playing, engine.duration > 0 else { return false }
-        let start = segments.creditsStart ?? (engine.duration - 90)
+        // A credits time past the end means the segment was timed on a different cut: fall back to 90 s before the end.
+        let start = segments.creditsStart.flatMap { $0 < engine.duration ? $0 : nil } ?? (engine.duration - 90)
         return engine.currentTime >= start
     }
 

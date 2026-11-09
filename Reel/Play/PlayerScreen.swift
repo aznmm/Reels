@@ -9,7 +9,12 @@ struct PlayerScreen: View {
     let engine: any PlayerEngine
     let controller: PlayFlowController
     let title: String
+    /// P5: the next episode (nil for movies and the last episode).
+    var next: PlayRequest? = nil
+    var onPlayNext: () -> Void = {}
     let onExit: () -> Void
+    @State private var playNextDismissed = false
+    @State private var countdown = 10
     @State private var showBar = false
     @State private var showPanel = false
     @State private var hideTask: Task<Void, Never>?
@@ -35,7 +40,21 @@ struct PlayerScreen: View {
                 TransportBar(engine: engine, title: title, scrubTarget: scrubTarget)
                     .frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
             }
-            if let prompt = controller.skipPrompt, !showPanel {
+            if showingPlayNext, let next {
+                PlayNextCard(next: next, countdown: countdown)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 90).padding(.bottom, showBar ? 220 : 90)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .task {
+                        // Default action is Play (Umbrella playnext theme 3): count down, then play the next episode.
+                        for i in stride(from: 10, through: 1, by: -1) {
+                            countdown = i
+                            try? await Task.sleep(for: .seconds(1))
+                            if Task.isCancelled { return }
+                        }
+                        onPlayNext()
+                    }
+            } else if let prompt = controller.skipPrompt, !showPanel {
                 SkipCard(label: prompt.label).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 90).padding(.bottom, showBar ? 220 : 90)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -53,17 +72,23 @@ struct PlayerScreen: View {
             .allowsHitTesting(false)
         }
         .animation(.easeInOut(duration: 0.25), value: controller.skipPrompt)
+        .animation(.easeInOut(duration: 0.3), value: showingPlayNext)
         .animation(.easeInOut(duration: 0.25), value: showBar)
         .onAppear { surfaceFocused = true }
         .onChange(of: engine.status) { _, status in
             controller.engineStatusChanged()
             // Don't leave a black screen when the file ends (stage 4 adds Play Next for episodes).
-            if status == .ended { Task { try? await Task.sleep(for: .seconds(1.5)); onExit() } }
+            if status == .ended {
+                if next != nil && !playNextDismissed { onPlayNext(); return }
+                Task { try? await Task.sleep(for: .seconds(1.5)); onExit() }
+            }
         }
     }
 
     private func selectPressed() {
-        if let target = scrubTarget {
+        if showingPlayNext {
+            onPlayNext()
+        } else if let target = scrubTarget {
             scrubTarget = nil
             Task { await engine.seek(to: target) }
             keepBarVisible()
@@ -93,9 +118,14 @@ struct PlayerScreen: View {
         }
     }
 
+    private var showingPlayNext: Bool {
+        next != nil && !playNextDismissed && !showPanel && scrubTarget == nil && controller.creditsReached
+    }
+
     /// Back hides the bar or cancels a scrub first, so one press never quits a movie by accident.
     private func backPressed() {
         if scrubTarget != nil { scrubTarget = nil; return }
+        if showingPlayNext { playNextDismissed = true; return }   // keep watching the credits
         if showBar && engine.status == .playing { showBar = false; return }
         onExit()
     }
@@ -162,6 +192,32 @@ private struct TransportBar: View {
         }
         .padding(.horizontal, 90).padding(.vertical, 50)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// Kodi carry-over P5: bottom-right card at the credits; counts down into the next episode.
+private struct PlayNextCard: View {
+    let next: PlayRequest
+    let countdown: Int
+    var body: some View {
+        HStack(spacing: 24) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.25), lineWidth: 6)
+                Circle().trim(from: 0, to: CGFloat(countdown) / 10).stroke(.white, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: countdown)
+                Text("\(countdown)").font(.title3.bold()).monospacedDigit()
+            }
+            .frame(width: 72, height: 72)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Up Next").font(.caption).foregroundStyle(.secondary)
+                Text(next.title).font(.headline).lineLimit(1)
+                if let s = next.subtitle { Text(s).font(.callout).lineLimit(1) }
+                Text("Press to play now · Back to keep watching").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 32).padding(.vertical, 24)
+        .frame(maxWidth: 760, alignment: .leading)
+        .background(.thinMaterial, in: .rect(cornerRadius: 18))
     }
 }
 
