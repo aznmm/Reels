@@ -281,3 +281,13 @@ The implementation plan covers stages 1 and 2 in detail. Stages 3 and 4 get thei
 - **Readiness checks cost requests.** The add-then-check approach uses about 3–4 Real-Debrid calls per candidate. Checking 5 at once keeps Play fast while staying well under 250 requests per minute.
 - **Top Shelf on a free account.** The extension needs its own App ID and profile. To verify in stage 4: it must not count toward the 3-app limit, and the 10-new-App-IDs-per-week limit must not block re-signing.
 - **Next Up cost.** Building Next Up needs one Trakt call per in-progress show. It's cached and refreshed in the background, and calls are capped to respect Trakt's rate limit.
+
+## 13. Kodi carry-over (added 2026-11-08)
+
+The user asked for everything learned from their Kodi setup and fixes to be built into Reel. That list is `docs/kodi-carryover.md`, and it **overrides sections 5 and 6 where they differ**. The main changes:
+- A side menu instead of the top tab bar.
+- Home rows: Continue Watching TV, Continue Watching Movies, Recommended, Trending/Popular Movies and Shows, In Cinemas, Airing Today, My List last. No Next Up or Recently Watched rows; the next episode lives in Continue Watching TV.
+- Movies and TV hubs with the user's 13–14 rows each.
+- "Watchlist" is called My List, with Add/Remove on a long press.
+- Player: subtitles off by default, a CC toggle in the transport bar, Skip Intro/Recap cards, and Play Next at the credits.
+- Resume: seek before `scrobble/start`, and local checkpoints so a killed app never loses the spot.
