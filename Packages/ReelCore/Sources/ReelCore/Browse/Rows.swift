@@ -71,9 +71,24 @@ public struct ContinueEntry: Sendable, Equatable, Identifiable {
     public let media: MediaRef
     public let progress: Double?       // nil = next episode, not started
     public let pausedAt: Date
+    /// A new season or new episodes of a show you'd caught up on (pausedAt is then the air date).
+    public var isNew = false
     public var id: String { media.key }
-    public init(showOrMovieTmdb: Int, kind: MediaKind, media: MediaRef, progress: Double?, pausedAt: Date) {
+    public init(showOrMovieTmdb: Int, kind: MediaKind, media: MediaRef, progress: Double?, pausedAt: Date, isNew: Bool = false) {
         self.showOrMovieTmdb = showOrMovieTmdb; self.kind = kind; self.media = media; self.progress = progress; self.pausedAt = pausedAt
+        self.isNew = isNew
+    }
+}
+
+/// A show in your Trakt history: how many episodes have aired and how many you've seen (specials left out).
+public struct WatchedShow: Sendable, Equatable {
+    public let tmdb: Int
+    public let imdb: String
+    public let lastWatched: Date
+    public let airedEpisodes: Int
+    public let watchedEpisodes: Int
+    public init(tmdb: Int, imdb: String, lastWatched: Date, airedEpisodes: Int, watchedEpisodes: Int) {
+        self.tmdb = tmdb; self.imdb = imdb; self.lastWatched = lastWatched; self.airedEpisodes = airedEpisodes; self.watchedEpisodes = watchedEpisodes
     }
 }
 
@@ -85,6 +100,23 @@ public enum ContinueWatching {
         for e in partway.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
         for e in next.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
         return out
+    }
+
+    /// L4b: shows worth checking for a new season: more episodes aired than you've seen, not hidden from progress
+    /// on Trakt, not already in the row. Most recently watched first, capped so a big history stays quick.
+    public static func newEpisodeCandidates(_ shows: [WatchedShow], hidden: Set<Int>, skipping: Set<Int>, cap: Int = 60) -> [WatchedShow] {
+        Array(shows.filter { $0.airedEpisodes > $0.watchedEpisodes && !hidden.contains($0.tmdb) && !skipping.contains($0.tmdb) }
+            .sorted { $0.lastWatched > $1.lastWatched }.prefix(cap))
+    }
+
+    /// How long a new season stays "new" in Continue Watching if you don't start it.
+    public static let newEpisodeWindow: TimeInterval = 120 * 86400
+
+    /// The next episode is new when it aired after you last watched the show (else you'd stopped watching it),
+    /// has aired, and aired within the window.
+    public static func isNew(airDate: Date?, lastWatched: Date, now: Date = Date()) -> Bool {
+        guard let airDate else { return false }
+        return airDate > lastWatched && airDate <= now && now.timeIntervalSince(airDate) <= newEpisodeWindow
     }
 
     /// Take one from each list in turn, skipping duplicates.

@@ -236,6 +236,18 @@ struct TraktRowsTests {
         #expect(next.first?.progress == nil)
     }
 
+    @Test func watchedShowsCountAiredAndSeenEpisodes() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/sync/watched/shows"), json: #"[{"last_watched_at":"2026-06-01T00:00:00.000Z","show":{"aired_episodes":28,"ids":{"tmdb":1,"imdb":"tt1"}},"seasons":[{"number":0,"episodes":[{"number":1}]},{"number":1,"episodes":[{"number":1},{"number":2}]},{"number":2,"episodes":[{"number":1}]}]},{"show":{"ids":{"tmdb":2}}}]"#)
+        mock.on(MockHTTPClient.path("/users/hidden/progress_watched"), json: #"[{"type":"show","show":{"ids":{"tmdb":5,"imdb":"tt5"}}}]"#)
+        let c = client(mock)
+        let shows = try await c.watchedShows()
+        #expect(shows.map(\.tmdb) == [1])                  // a show without an IMDb id can't be played: skipped
+        #expect(shows.first?.airedEpisodes == 28)
+        #expect(shows.first?.watchedEpisodes == 3)          // specials (season 0) don't count
+        #expect(try await c.hiddenShows() == [5])
+    }
+
     @Test func recommendationsAndWatchedIDs() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("/recommendations/movies"), json: #"[{"title":"A","ids":{"tmdb":11}},{"title":"B","ids":{"tmdb":12}}]"#)

@@ -74,6 +74,7 @@ public struct Episode: Sendable, Equatable, Identifiable, Hashable {
     public let overview: String
     public let stillPath: String?
     public let runtimeMinutes: Int?
+    public var airDate: Date? = nil
 }
 public enum ImageSize: String, Sendable { case poster = "w342", medium = "w780", backdrop = "w1280", logo = "w500", profile = "w185", original }
 
@@ -152,7 +153,7 @@ public actor TMDbClient {
         var recommendations: Page? = nil; var similar: Page? = nil
     }
     struct SeasonBody: Decodable {
-        struct E: Decodable { let id: Int; let season_number: Int; let episode_number: Int; let name: String?; let overview: String?; let still_path: String?; let runtime: Int? }
+        struct E: Decodable { let id: Int; let season_number: Int; let episode_number: Int; let name: String?; let overview: String?; let still_path: String?; let runtime: Int?; var air_date: String? = nil }
         let episodes: [E]
     }
 
@@ -296,8 +297,10 @@ public actor TMDbClient {
 
     public func season(show id: Int, number: Int) async throws -> [Episode] {
         let body: SeasonBody = try await get("/tv/\(id)/season/\(number)", [:], cached: true)
+        let day = DateFormatter(); day.locale = Locale(identifier: "en_US_POSIX"); day.timeZone = TimeZone(identifier: "UTC"); day.dateFormat = "yyyy-MM-dd"
         return body.episodes.map { Episode(id: $0.id, season: $0.season_number, number: $0.episode_number, title: $0.name ?? "Episode \($0.episode_number)",
-                                           overview: $0.overview ?? "", stillPath: $0.still_path, runtimeMinutes: $0.runtime) }
+                                           overview: $0.overview ?? "", stillPath: $0.still_path, runtimeMinutes: $0.runtime,
+                                           airDate: $0.air_date.flatMap(day.date(from:))) }
     }
 
     private func get<T: Decodable>(_ path: String, _ params: [String: String], cached: Bool) async throws -> T {

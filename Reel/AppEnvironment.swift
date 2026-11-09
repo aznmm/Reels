@@ -51,6 +51,8 @@ final class AppEnvironment {
     var toast: String?
     /// What's playing. One full-screen player for the whole app, presented from the root so it opens from any screen.
     var playing: PlayRequest?
+    /// L4b: Trakt's next episode per show, keyed by show + last watched + aired count (see newEpisodes).
+    @ObservationIgnored var newEpisodeChecks: [String: EpisodeKey?] = [:]
     /// The Choose Source list, shown full screen from the root like the player.
     var choosingSource: PlayRequest?
     /// One root full-screen cover for both, so switching from the list to the player is a clean swap.

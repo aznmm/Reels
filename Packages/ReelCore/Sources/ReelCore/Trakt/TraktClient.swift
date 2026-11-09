@@ -171,6 +171,23 @@ public actor TraktClient: TraktScrobbling {
         return Array(rows.sorted { $0.at > $1.at }.prefix(limit))
     }
 
+    /// L4b: every watched show with aired and seen episode counts (one call, for spotting new seasons).
+    public func watchedShows() async throws -> [WatchedShow] {
+        try await getArray("/sync/watched/shows?extended=full").compactMap { row -> WatchedShow? in
+            guard let show = row["show"] as? [String: Any], let ids = ids(show), let tmdb = ids["tmdb"] as? Int,
+                  let imdb = ids["imdb"] as? String else { return nil }
+            let seen = (row["seasons"] as? [[String: Any]] ?? []).filter { ($0["number"] as? Int ?? 0) > 0 }
+                .reduce(0) { $0 + (($1["episodes"] as? [Any])?.count ?? 0) }
+            return WatchedShow(tmdb: tmdb, imdb: imdb, lastWatched: Self.date(row["last_watched_at"]),
+                               airedEpisodes: show["aired_episodes"] as? Int ?? 0, watchedEpisodes: seen)
+        }
+    }
+
+    /// Shows hidden from progress on Trakt: they never come back to Continue Watching (TMDb ids).
+    public func hiddenShows() async throws -> Set<Int> {
+        Set(try await getArray("/users/hidden/progress_watched?type=show&limit=1000").compactMap { ids($0["show"])?["tmdb"] as? Int })
+    }
+
     /// Continue Watching Movies: movies paused partway (1% or more), newest first.
     public func continueMovies() async throws -> [ContinueEntry] {
         try await playback("movies").compactMap { row -> ContinueEntry? in

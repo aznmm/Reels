@@ -37,3 +37,27 @@ struct RoundRobinTests {
         #expect(out.map(\.id) == [1, 4, 5, 2, 3])
     }
 }
+
+/// L4b: a new season (or new episodes) of a show you'd caught up on joins Continue Watching TV once it airs.
+struct NewEpisodesTests {
+    let day: TimeInterval = 86400
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func show(_ tmdb: Int, aired: Int, seen: Int, daysAgo: Double = 30) -> WatchedShow {
+        WatchedShow(tmdb: tmdb, imdb: "tt\(tmdb)", lastWatched: now - daysAgo * day, airedEpisodes: aired, watchedEpisodes: seen)
+    }
+
+    @Test func onlyShowsWithUnseenEpisodesAreChecked() {
+        let shows = [show(1, aired: 20, seen: 20), show(2, aired: 30, seen: 20), show(3, aired: 12, seen: 10), show(4, aired: 9, seen: 8), show(5, aired: 9, seen: 1)]
+        let picked = ContinueWatching.newEpisodeCandidates(shows, hidden: [3], skipping: [4])
+        #expect(picked.map(\.tmdb) == [2, 5])   // 1 is caught up, 3 hidden on Trakt, 4 already in the row
+    }
+
+    @Test func newMeansAiredSinceYouLastWatchedAndRecently() {
+        let lastWatched = now - 200 * day
+        #expect(ContinueWatching.isNew(airDate: now - 3 * day, lastWatched: lastWatched, now: now))        // new season premiered this week
+        #expect(!ContinueWatching.isNew(airDate: now - 250 * day, lastWatched: lastWatched, now: now))     // aired before you stopped: you dropped it
+        #expect(!ContinueWatching.isNew(airDate: now - 150 * day, lastWatched: now - 400 * day, now: now)) // came out months ago, not new any more
+        #expect(!ContinueWatching.isNew(airDate: now + 2 * day, lastWatched: lastWatched, now: now))      // not aired yet
+        #expect(!ContinueWatching.isNew(airDate: nil, lastWatched: lastWatched, now: now))
+    }
+}

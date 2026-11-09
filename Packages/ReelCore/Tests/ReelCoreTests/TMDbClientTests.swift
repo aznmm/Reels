@@ -63,6 +63,7 @@ struct TMDbClientTests {
         mock.on(MockHTTPClient.path("/tv/1396/season/2"), json: try fixtureString("tmdb-season.json"))
         let eps = try await client(mock).season(show: 1396, number: 2)
         #expect(eps.map(\.number) == [1, 2] && eps[1].stillPath == nil && eps[0].runtimeMinutes == 47)
+        #expect(eps[0].airDate == Date(timeIntervalSince1970: 1_236_470_400) && eps[1].airDate == nil)   // 2009-03-08 UTC; L4b needs it
     }
 
     @Test func sendsBearerToken() async throws {

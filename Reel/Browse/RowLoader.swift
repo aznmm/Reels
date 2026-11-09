@@ -13,6 +13,7 @@ struct ContinueCard: Identifiable, Sendable {
     }
     var subtitle: String {
         let ep = episode.map { "S\($0.season) E\($0.episode)" }
+        if entry.isNew, let e = episode { return [e.episode == 1 ? "New Season" : "New Episode", ep].compactMap { $0 }.joined(separator: " · ") }
         guard let p = entry.progress else { return [ep, "Next episode"].compactMap { $0 }.joined(separator: " · ") }
         let left = runtimeMinutes.map { max(1, Int((Double($0) * (100 - p) / 100).rounded())) }
         return [ep, left.map { "\($0) min left" }].compactMap { $0 }.joined(separator: " · ")
@@ -44,7 +45,8 @@ extension AppEnvironment {
             async let partway = try? trakt.partwayEpisodes()
             async let next = try? trakt.nextEpisodes()
             let (p, n) = await (partway ?? [], next ?? [])
-            return .continuing(await cards(ContinueWatching.mergeTV(partway: p, next: n)))
+            let new = await newEpisodes(skipping: Set((p + n).map(\.showOrMovieTmdb)))
+            return .continuing(await cards(ContinueWatching.mergeTV(partway: p, next: n + new)))
         case .continueMovies:
             guard traktSignedIn else { return .continuing([]) }
             return .continuing(await cards((try? await trakt.continueMovies()) ?? []))
@@ -91,6 +93,41 @@ extension AppEnvironment {
             perKind[kind] = ContinueWatching.roundRobin([await fromTrakt] + fromSeeds)
         }
         return ContinueWatching.interleave(perKind[.movie] ?? [], perKind[.show] ?? [], excluding: exclude, cap: 40)
+    }
+
+    /// L4b: a new season (or new episodes) of a show you'd caught up on, once it airs. Trakt's next episode for each
+    /// show with unseen episodes, kept when it aired after you last watched the show (see ContinueWatching.isNew).
+    /// Answers are cached per show until you watch it again or more episodes air, so only the first load asks Trakt.
+    func newEpisodes(skipping: Set<Int>) async -> [ContinueEntry] {
+        guard let shows = try? await trakt.watchedShows() else { return [] }
+        let hidden = (try? await trakt.hiddenShows()) ?? []
+        let candidates = ContinueWatching.newEpisodeCandidates(shows, hidden: hidden, skipping: skipping)
+        var found: [ContinueEntry] = []
+        for start in stride(from: 0, to: candidates.count, by: 6) {
+            let batch = candidates[start..<min(start + 6, candidates.count)]
+            await withTaskGroup(of: ContinueEntry?.self) { group in
+                for show in batch { group.addTask { await self.newEpisode(show) } }
+                for await entry in group { if let entry { found.append(entry) } }
+            }
+        }
+        if !found.isEmpty { log.info("new episodes for Continue Watching: \(found.count) of \(candidates.count) shows checked") }
+        return found
+    }
+
+    private func newEpisode(_ show: WatchedShow) async -> ContinueEntry? {
+        let key = "\(show.tmdb)-\(show.lastWatched.timeIntervalSince1970)-\(show.airedEpisodes)"
+        let next: EpisodeKey?
+        if let cached = newEpisodeChecks[key] { next = cached } else {
+            guard let progress = try? await trakt.showProgress(imdbID: show.imdb) else { return nil }
+            next = progress.next
+            newEpisodeChecks[key] = .some(next)
+        }
+        guard let next, let episodes = try? await tmdb.season(show: show.tmdb, number: next.season) else { return nil }
+        let airDate = episodes.first { $0.number == next.episode }?.airDate
+        guard ContinueWatching.isNew(airDate: airDate, lastWatched: show.lastWatched), let airDate else { return nil }
+        return ContinueEntry(showOrMovieTmdb: show.tmdb, kind: .show,
+                             media: .episode(showTmdb: show.tmdb, showImdb: show.imdb, season: next.season, episode: next.episode),
+                             progress: nil, pausedAt: airDate, isNew: true)
     }
 
     /// TMDb details for Trakt ids, in order, 8 at a time; failures are skipped.
