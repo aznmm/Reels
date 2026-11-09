@@ -5,8 +5,14 @@ let package = Package(
     name: "ReelPlayer",
     platforms: [.tvOS(.v26), .macOS(.v15)],
     products: [.library(name: "ReelPlayerKit", targets: ["ReelPlayerKit"])],
-    dependencies: [.package(path: "../ReelCore")],
+    dependencies: [
+        .package(path: "../ReelCore"),
+        .package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.59.0"),
+    ],
     targets: [
-        .target(name: "ReelPlayerKit", dependencies: [.product(name: "ReelCore", package: "ReelCore")]),
+        .target(name: "ReelPlayerKit", dependencies: [
+            .product(name: "ReelCore", package: "ReelCore"),
+            .product(name: "AetherEngine", package: "AetherEngine"),
+        ]),
     ]
 )
