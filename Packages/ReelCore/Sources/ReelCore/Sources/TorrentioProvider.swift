@@ -35,6 +35,7 @@ public struct TorrentioProvider: SourceProvider {
         let response: HTTPResponse
         do { response = try await http.send(URLRequest(url: url)) } catch {
             log.error("torrentio \(path) transport error: \(error.localizedDescription)")
+            if let u = error as? URLError, [.notConnectedToInternet, .dataNotAllowed].contains(u.code) { throw u }
             throw SourceError.unavailable
         }
         guard response.isSuccess, let decoded = try? JSONDecoder().decode(Response.self, from: response.body) else {
