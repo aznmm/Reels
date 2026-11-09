@@ -1,0 +1,71 @@
+import SwiftUI
+import CoreImage.CIFilterBuiltins
+import ReelCore
+
+/// Big code + short URL + QR code for a device sign-in (Real-Debrid, Trakt).
+struct DeviceCodeView: View {
+    let service: String
+    let prompt: DeviceCodePrompt
+
+    var body: some View {
+        HStack(spacing: 80) {
+            VStack(alignment: .leading, spacing: 30) {
+                Text("Sign in to \(service)").font(.title2).bold()
+                Text("On your phone or computer, go to").foregroundStyle(.secondary)
+                Text(shortURL).font(.title3).bold()
+                Text("and enter").foregroundStyle(.secondary)
+                Text(prompt.userCode)
+                    .font(.system(size: 90, weight: .heavy, design: .monospaced))
+                    .kerning(8)
+                Text("Waiting for approval…").foregroundStyle(.secondary)
+            }
+            if let qr = qrImage(for: prompt.directURL ?? prompt.verificationURL) {
+                Image(decorative: qr, scale: 1).interpolation(.none).resizable().frame(width: 360, height: 360)
+                    .padding(20).background(.white, in: .rect(cornerRadius: 20))
+            }
+        }
+        .padding(80)
+    }
+
+    private var shortURL: String {
+        let u = prompt.verificationURL
+        return (u.host() ?? "") + u.path()
+    }
+
+    private func qrImage(for url: URL) -> CGImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(url.absoluteString.utf8)
+        guard let out = filter.outputImage?.transformed(by: .init(scaleX: 12, y: 12)) else { return nil }
+        return CIContext().createCGImage(out, from: out.extent)
+    }
+}
+
+/// Runs a device sign-in and shows its code until approved, expired or cancelled.
+struct DeviceSignInSheet: View {
+    let service: String
+    let start: () async throws -> DeviceCodePrompt
+    let wait: () async throws -> Void
+    let onDone: (Bool) -> Void
+    @State private var prompt: DeviceCodePrompt?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let prompt { DeviceCodeView(service: service, prompt: prompt) }
+            else if let error { Text(error).font(.title3) }
+            else { ProgressView("Getting a code…") }
+        }
+        .task {
+            do {
+                prompt = try await start()
+                try await wait()
+                onDone(true)
+            } catch is CancellationError {
+            } catch AuthError.expired {
+                error = "The code expired. Press Back and try again."
+            } catch {
+                self.error = "Sign-in failed: \(error.localizedDescription)"
+            }
+        }
+    }
+}

@@ -14,8 +14,10 @@ struct ReelApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Text("Reel").font(.largeTitle)
-                .environment(env)
+            TabView {
+                Tab("Engine Test", systemImage: "play.rectangle") { EngineTestScreen() }
+            }
+            .environment(env)
         }
     }
 }
