@@ -1,0 +1,32 @@
+# On-TV checklist (do together)
+
+Everything here needs the real TV and remote. Claude watches the log with `scripts/pull-log.sh` and fixes anything that fails.
+
+## 1. Sign in (5 min)
+- [ ] Settings → Trakt → Sign In; enter the code at trakt.tv/activate. Settings shows your Trakt username. If Trakt refuses (the "Screeen" app has no client secret), check the app's Settings tab on trakt.tv for a secret option.
+- [ ] Real-Debrid row shows `azanm6` and the premium date.
+- [ ] Home now has Continue Watching, Recommended and My List rows.
+
+## 2. A movie (10 min)
+- [ ] Search "dark knight" → Play. Video starts in under 15 s.
+- [ ] Left/right skip 10 s. Click shows the bar and pauses. Click again resumes.
+- [ ] Press down: Subtitles & Audio panel. Turn English subtitles on, then off. Back closes the panel.
+- [ ] Back hides the bar first, then exits to the title page. The TV button goes to the Apple TV home screen.
+- [ ] After ~5 min, Back. trakt.tv shows it in progress, the title page says "Resume m:ss", and Resume lands within ~10 s.
+- [ ] Play, then Back during "Finding the best file…": nothing plays (log: `resolve cancelled`, `deleted`).
+
+## 3. An episode (10 min)
+- [ ] The Office (US) → S2 E1 → Play. **Skip Intro** card bottom-right in the first 30 s; pressing it jumps past the intro.
+- [ ] Jump near the end (~20:30). **Play Next** card appears with a countdown; it plays S2 E2. Back on the card keeps watching instead.
+- [ ] Continue Watching TV on Home shows the show with "S2 E2 · … left".
+
+## 4. Menus and lists (5 min)
+- [ ] Hold select on a poster: Play / Add to My List / Mark as Watched / Information. Add shows a small toast; the My List row updates.
+- [ ] Title page → Choose Source: the list shows ranked files; picking one plays it.
+
+## 5. Engine decision (20 min, optional now)
+- [ ] Run sections 2–3 with a 4K HDR/Dolby Vision file on Aether (current), then `scripts/use-engine.sh ksplayer && CONFIG=Release scripts/build-install.sh` and repeat. Check: HDR/DV switches the TV mode, Atmos passthrough, subtitle look, scrubbing speed.
+- [ ] Pick one; Claude deletes the other and records it in `docs/engine-decision.md`.
+
+## 6. Top Shelf (with you present)
+- [ ] Add the Top Shelf extension. It needs a second provisioning profile and an App Group on the free Apple ID, which might fail or take a sideload slot, so it's done while you can approve.

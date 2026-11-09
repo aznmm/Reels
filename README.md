@@ -38,6 +38,7 @@ The Engine Test tab lists ranked files for 6 test titles; leaving a video logs a
 - **Player:** subtitles off by default with a one-press toggle (press down), ±10 s, Skip Intro / Skip Recap, **Play Next** at the credits with a 10 s countdown, Back hides the bar before it quits.
 - **Choose Source** on the title page and on "nothing ready" / "won't play" screens.
 - Not yet: Top Shelf (needs an app extension on the free Apple ID; do it together).
+- **Next with you:** `docs/tv-checklist.md` (Trakt sign-in, real playback, Skip Intro, Play Next, engine choice).
 
 ## Click test (simulator only)
 
