@@ -33,6 +33,7 @@ On 2026-11-08 the user asked that everything learned from setting up and fixing 
 | P3 | Left/right skip **±10 s** only. | `videoplayer.seeksteps = [-10, 10]`. | 2 |
 | P4 | **Skip Intro** and **Skip Recap** buttons (shown, never automatic), as a card sliding in **bottom-right**, appearing as soon as the segment starts. Segment times from `https://api.introdb.app/segments` and `https://api.theintrodb.org/v4/media` (params `imdb_id`, `tmdb_id`, `season`, `episode`), queried in parallel; first non-empty answer wins per field. IntroDB uses `start_sec`/`end_sec` (`intro`, `recap`, `outro`); TheIntroDB uses `start_ms`/`end_ms` lists (`intro`, `recap`, `credits`). Reject segments over 30 min. Start the lookup when playback starts, so the button isn't late. | Umbrella `skip.intro.enable`/`skip.recap.enable`, theme 3, faster keepAlive patch. | 2 (lookup + buttons) |
 | P5 | **Play Next** card bottom-right when the **credits start** (from the segment lookup), or 90 s before the end if no credits time. Default action is Play: it counts down and plays the next episode unless Back is pressed. | Umbrella `playnext.method = 3`, `playnext.theme = 3`. Replaces the spec's "10 s countdown at the very end". | 4 |
+| P6 | **English audio by default.** When a file has an English track, play it, whatever the file marks as default. Releases named as non-English dubs (Cyrillic titles, HDrezka, Latino, Castellano, dubbed, ITA without ENG…) rank below English ones, even at a higher resolution. | 2026-11-09: R.J. Decker resumed in a dub. | 4 |
 
 ## Resume and Trakt
 

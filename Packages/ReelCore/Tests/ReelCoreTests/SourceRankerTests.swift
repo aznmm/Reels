@@ -47,3 +47,34 @@ struct SourceRankerTests {
         #expect(names(r).first == "H.2160p.WEB-DL.HDR.x265")
     }
 }
+
+struct EnglishFirstTests {   // on the TV: R.J. Decker resumed in a dub (HDrezka release outranked an English WEB)
+    @Test func spotsForeignDubs() {
+        for name in ["Ар-Джей Декер / RJ Decker [S02] (2026) WEB-DL 1080p | HDrezka Studio", "Movie.2019.1080p.BluRay.Latino.x264",
+                     "Movie 2019 1080p WEB-DL Castellano", "Movie.2019.iTALiAN.1080p.WEB-DL", "Movie.2019.1080p.Dubbed.WEB",
+                     "Movie (2019) 1080p TRUEFRENCH BluRay", "Movie.2019.German.1080p.WEB.x264"] {
+            #expect(ReleaseParser.parse(name: name).foreignAudio, "\(name)")
+        }
+        for name in ["R.J.Decker.S02E05.1080p.WEB.h264-ETHEL", "Batman v Superman (2016) 2160p H265 10 bit DV HDR10+ ita eng AC3 5.1",
+                     "Movie.2019.MULTi.1080p.BluRay.x264", "Movie.2019.1080p.BluRay.x264-SPARKS", "Movie.2019.German.DL.1080p.WEB", "Show.S01.1080p.Dual.Audio.WEB"] {
+            #expect(!ReleaseParser.parse(name: name).foreignAudio, "\(name)")
+        }
+    }
+
+    @Test func englishReleaseBeatsADubEvenWithFewerSeedersOrLowerResolution() {
+        let r = SourceRanker.rank([cand("Ар-Джей Декер [S02] (2026) WEB-DL 2160p | HDrezka Studio", gb: 20, seeders: 900),
+                                   cand("R.J.Decker.S02E05.1080p.WEB.h264-ETHEL", gb: 3, seeders: 40)], rules: .default)
+        #expect(r.first?.candidate.releaseName == "R.J.Decker.S02E05.1080p.WEB.h264-ETHEL")
+    }
+
+    @Test func picksEnglishAudio() {
+        let spanish = PlayerTrack(id: 1, title: "Spanish", language: "spa")
+        let english = PlayerTrack(id: 2, title: "English 5.1", language: "eng")
+        #expect(AudioLanguage.englishTrack(in: [spanish, english], active: 1) == 2)
+        #expect(AudioLanguage.englishTrack(in: [spanish, english], active: 2) == nil)            // already English
+        #expect(AudioLanguage.englishTrack(in: [spanish], active: 1) == nil)                     // no English: leave it
+        #expect(AudioLanguage.englishTrack(in: [spanish, PlayerTrack(id: 3, title: "English", language: nil)], active: 1) == 3)
+        #expect(AudioLanguage.englishTrack(in: [PlayerTrack(id: 4, title: "Track 1", language: "en-US"), spanish], active: nil) == nil)
+        #expect(AudioLanguage.englishTrack(in: [spanish, PlayerTrack(id: 4, title: "Track 2", language: "en-US")], active: nil) == 4)
+    }
+}

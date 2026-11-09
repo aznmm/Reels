@@ -8,10 +8,17 @@ enum TestStream {
     static var url: URL? { UserDefaults.standard.string(forKey: "ReelTestStream").flatMap(URL.init(string:)) }
 
     static var autoPlay: PlayRequest? {
-        guard UserDefaults.standard.string(forKey: "ReelAutoPlay") == "office" else { return nil }
+        let arg = UserDefaults.standard.string(forKey: "ReelAutoPlay") ?? ""
+        let at = UserDefaults.standard.double(forKey: "ReelAutoPlayAt")
+        // -ReelAutoPlay ep:<show tmdb>:<show imdb>:<season>:<episode>  (any episode, for on-TV checks)
+        let p = arg.split(separator: ":").map(String.init)
+        if p.count == 5, p[0] == "ep", let tmdb = Int(p[1]), let s = Int(p[3]), let e = Int(p[4]) {
+            return PlayRequest(media: .episode(showTmdb: tmdb, showImdb: p[2], season: s, episode: e), resumeProgress: at > 0 ? at : nil,
+                               runtimeMinutes: nil, title: "Test S\(s) E\(e)", backdropPath: nil)
+        }
+        guard arg == "office" else { return nil }
         // The Office S2 E1: intro marked at 0–31 s on IntroDB, so Skip Intro shows at once.
         // -ReelAutoPlayAt 95: start near the credits to check Play Next.
-        let at = UserDefaults.standard.double(forKey: "ReelAutoPlayAt")
         return PlayRequest(media: .episode(showTmdb: 2316, showImdb: "tt0386676", season: 2, episode: 1), resumeProgress: at > 0 ? at : nil,
                            runtimeMinutes: 22, title: "The Office S2 E1", backdropPath: nil)
     }

@@ -37,6 +37,7 @@ public final class AetherPlayerEngine: PlayerEngine {
     @ObservationIgnored private var loadStarted = Date()
     @ObservationIgnored private var stalls = 0
     @ObservationIgnored private var userTouchedSubtitles = false
+    @ObservationIgnored private var audioChosen = false
     @ObservationIgnored private var forcedTracks = Set<Int>()
 
     public init(log: AppLog) {
@@ -57,7 +58,9 @@ public final class AetherPlayerEngine: PlayerEngine {
             if abs(t - self.currentTime) >= 1 || t < self.currentTime { self.currentTime = t }
         }.store(in: &bag)
         engine.$audioTracks.receive(on: DispatchQueue.main).sink { [weak self] tracks in
-            self?.audioTracks = tracks.map { PlayerTrack(id: $0.id, title: trackTitle(name: $0.name, language: $0.language, codec: $0.codec, channels: $0.channels), language: $0.language) }
+            guard let self else { return }
+            self.audioTracks = tracks.map { PlayerTrack(id: $0.id, title: trackTitle(name: $0.name, language: $0.language, codec: $0.codec, channels: $0.channels), language: $0.language) }
+            self.chooseEnglishAudio()
         }.store(in: &bag)
         engine.$activeAudioTrackIndex.receive(on: DispatchQueue.main).sink { [weak self] i in self?.selectedAudioID = i }.store(in: &bag)
         engine.$subtitleTracks.receive(on: DispatchQueue.main).sink { [weak self] tracks in
@@ -86,11 +89,20 @@ public final class AetherPlayerEngine: PlayerEngine {
         }.store(in: &bag)
     }
 
-    /// Kodi carry-over P1: subtitles stay off, except a forced track in the audio's language (or English).
+    /// Kodi carry-over P6: English audio whenever the file has it (once per file; the panel can still change it).
+    private func chooseEnglishAudio() {
+        guard !audioChosen, !audioTracks.isEmpty else { return }
+        audioChosen = true
+        if let id = AudioLanguage.englishTrack(in: audioTracks, active: engine?.activeAudioTrackIndex) {
+            engine?.selectAudioTrack(index: id)
+            log.info("player: English audio (track \(id) of \(audioTracks.count))")
+        }
+    }
+
+    /// Kodi carry-over P1: subtitles stay off, except an English forced track (the audio is English when the file has it).
     private func autoSelectForcedSubtitles(_ tracks: [TrackInfo]) {
         guard !userTouchedSubtitles, engine?.activeSubtitleTrackIndex == nil else { return }
-        let audioLang = engine?.audioTracks.first { $0.id == engine?.activeAudioTrackIndex }?.language
-        if let forced = tracks.first(where: { $0.isForced && ($0.language == audioLang || $0.language?.hasPrefix("en") == true) }) {
+        if let forced = tracks.first(where: { $0.isForced && $0.language?.lowercased().hasPrefix("en") == true }) {
             engine?.selectSubtitleTrack(index: forced.id)
             log.info("player: forced subtitles on (\(forced.language ?? "?"))")
         }
@@ -115,7 +127,7 @@ public final class AetherPlayerEngine: PlayerEngine {
 
     public func load(url: URL, startAt: TimeInterval) async {
         guard let engine else { return }
-        loadStarted = Date(); stalls = 0; userTouchedSubtitles = false
+        loadStarted = Date(); stalls = 0; userTouchedSubtitles = false; audioChosen = false
         diagnostics = [:]
         stopped = false
         loads += 1

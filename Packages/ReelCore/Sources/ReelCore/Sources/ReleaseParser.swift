@@ -20,6 +20,8 @@ public struct ReleaseInfo: Sendable, Equatable {
     public var sizeBytes: Int64?
     public var seeders: Int?
     public var container: String?
+    /// The name says the audio is a non-English dub (and doesn't also list English). Ranked last.
+    public var foreignAudio = false
 }
 
 public enum ReleaseParser {
@@ -75,7 +77,16 @@ public enum ReleaseParser {
         if has("ac3") || hasPrefix("dd") && !hasPrefix("ddp") { audio.insert(.ac3) }
         if hasPrefix("aac") { audio.insert(.aac) }
 
+        // English first (Kodi carry-over P6): a dub tag or a non-Latin title, unless English or the original track is listed too.
+        let dubTags = ["dubbed", "dub", "latino", "castellano", "spanish", "espanol", "español", "truefrench", "french", "vff", "vfq",
+                       "italian", "ita", "german", "rus", "russian", "ukr", "hindi", "tamil", "telugu", "hdrezka", "lostfilm",
+                       "newstudio", "dublado", "lektor", "pldub", "hun", "czech", "turkish"]
+        let nonLatin = name.unicodeScalars.contains { $0.properties.isAlphabetic && $0.value > 0x24F }
+        let listsEnglish = has("eng", "english", "en", "multi", "dual", "dl", "vo", "vost", "vostfr")
+        let foreign = !listsEnglish && (nonLatin || dubTags.contains { set.contains($0) })
+
         return ReleaseInfo(resolution: resolution, codec: codec, source: source, hdr: hdr, audio: audio,
-                           is3D: has("3d", "hsbs", "sbs", "halfsbs"), sizeBytes: sizeBytes, seeders: seeders, container: container)
+                           is3D: has("3d", "hsbs", "sbs", "halfsbs"), sizeBytes: sizeBytes, seeders: seeders, container: container,
+                           foreignAudio: foreign)
     }
 }
