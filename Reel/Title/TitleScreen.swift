@@ -62,6 +62,9 @@ struct TitleScreen: View {
                         Label("Play from start", systemImage: "backward.end.fill")
                     }
                 }
+                if env.rdSignedIn || env.testStreamActive {
+                    Button { env.choosingSource = primary } label: { Label("Choose Source", systemImage: "list.bullet") }
+                }
             } else if loading {
                 ProgressView()
             } else {

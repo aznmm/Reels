@@ -148,4 +148,21 @@ final class ClickTest: XCTestCase {
         step("next-playing", wait: 8)
         press(.menu); step("exit", wait: 2)
     }
+
+    func testChooseSource() {
+        app.launchArguments = ["-ReelStartTab", "movies", "-ReelNoPlayNext", "YES",
+                               "-ReelTestStream", "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"]
+        app.launch()
+        prefix = "source"
+        step("launch", wait: 7)
+        press(.down, 2); press(.select); step("title", wait: 3)
+        press(.right); step("on-choose-source")
+        press(.select); step("list", wait: 6)
+        press(.down, 2); step("list-down2")
+        press(.menu); step("list-back", wait: 2)            // back to the title page
+        press(.select); step("list-again", wait: 5)
+        press(.select); step("picked-playing", wait: 8)     // swaps to the player
+        press(.menu); step("player-back", wait: 2)
+        press(.menu); step("exit", wait: 2)
+    }
 }

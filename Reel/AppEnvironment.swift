@@ -13,7 +13,9 @@ struct PlayRequest: Identifiable, Equatable {
     var showsPlayFromStart = false
     /// Episode name, shown on the Play Next card.
     var subtitle: String?
-    var id: String { media.key + "-\(resumeProgress ?? -1)" }
+    /// Set by Choose Source: play exactly this file.
+    var chosen: RankedCandidate?
+    var id: String { media.key + "-\(resumeProgress ?? -1)" + (chosen.map { "-" + $0.id } ?? "") }
 }
 
 /// Builds every service once; injected with .environment.
@@ -47,6 +49,13 @@ final class AppEnvironment {
     var toast: String?
     /// What's playing. One full-screen player for the whole app, presented from the root so it opens from any screen.
     var playing: PlayRequest?
+    /// The Choose Source list, shown full screen from the root like the player.
+    var choosingSource: PlayRequest?
+    /// One root full-screen cover for both, so switching from the list to the player is a clean swap.
+    var fullScreen: FullScreen? {
+        get { playing.map(FullScreen.play) ?? choosingSource.map(FullScreen.chooseSource) }
+        set { if newValue == nil { playing = nil; choosingSource = nil } }
+    }
     var selectedTab: AppTab = AppTab(rawValue: UserDefaults.standard.string(forKey: "ReelStartTab") ?? "") ?? .home   // launch arg for the click test
     /// Bumped after playback so title pages re-read Trakt progress.
     var progressVersion = 0
@@ -198,6 +207,13 @@ final class AppEnvironment {
     }
     private static func save(_ r: QualityRules) {
         UserDefaults.standard.set(try? JSONEncoder().encode(r), forKey: "qualityRules")
+    }
+}
+
+enum FullScreen: Identifiable {
+    case play(PlayRequest), chooseSource(PlayRequest)
+    var id: String {
+        switch self { case let .play(r): "play-" + r.id; case let .chooseSource(r): "source-" + r.id }
     }
 }
 

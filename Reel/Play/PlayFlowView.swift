@@ -30,6 +30,7 @@ struct PlayFlowView: View {
                     switch action {
                     case .retry: attempt += 1
                     case .openSettings: env.selectedTab = .settings; close()
+                    case .chooseSource: env.playing = nil; env.choosingSource = request
                     case .back: close()
                     }
                 }
@@ -77,7 +78,7 @@ struct PlayFlowView: View {
         if engine == nil { env.log.info("engine ready in \(String(format: "%.2f", Date().timeIntervalSince(made))) s") }
         engine = e
         let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
-                                   resolver: testResolver ?? env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
+                                   resolver: testResolver ?? request.chosen.map { ChosenResolver(base: env.resolver, chosen: $0) } ?? env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
         controller = c
         #if DEBUG
         let noPlayNext = UserDefaults.standard.bool(forKey: "ReelNoPlayNext")   // click test of the bare player
@@ -109,7 +110,7 @@ struct PlayFlowView: View {
         switch f {
         case .noInternet, .sourceUnavailable: [.retry, .back]
         case .debridNeedsAttention: [.openSettings, .back]
-        case .nothingReady, .streamFailed: [.back]
+        case .nothingReady, .streamFailed: [.chooseSource, .back]
         }
     }
 }

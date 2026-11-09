@@ -27,4 +27,8 @@ struct FixedResolver: PlayResolving {
     func resolve(_ candidate: RankedCandidate, for media: MediaRef) async throws -> ResolvedStream { stream }
     func release(_ streams: [ResolvedStream]) async {}
 }
+
+extension AppEnvironment { var testStreamActive: Bool { TestStream.url != nil } }
+#else
+extension AppEnvironment { var testStreamActive: Bool { false } }
 #endif

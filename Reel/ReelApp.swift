@@ -33,7 +33,12 @@ struct ReelApp: App {
                 }
             }
             .animation(.easeInOut, value: env.toast)
-            .fullScreenCover(item: $env.playing, onDismiss: { env.playbackEnded() }) { PlayFlowView(request: $0).environment(env) }
+            .fullScreenCover(item: $env.fullScreen, onDismiss: { env.playbackEnded() }) { screen in
+                switch screen {
+                case let .play(r): PlayFlowView(request: r).environment(env)
+                case let .chooseSource(r): ChooseSourceView(request: r).environment(env)
+                }
+            }
             .environment(env)
             .task {
                 #if DEBUG

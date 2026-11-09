@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum ErrorAction: Hashable { case retry, openSettings, back }
+enum ErrorAction: Hashable { case retry, openSettings, chooseSource, back }
 
 struct ErrorView: View {
     let message: String
@@ -24,6 +24,6 @@ struct ErrorView: View {
     }
 
     func title(_ a: ErrorAction) -> String {
-        switch a { case .retry: "Retry"; case .openSettings: "Open Settings"; case .back: "Back" }
+        switch a { case .retry: "Retry"; case .openSettings: "Open Settings"; case .chooseSource: "Choose Source"; case .back: "Back" }
     }
 }
