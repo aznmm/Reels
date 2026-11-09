@@ -16,4 +16,12 @@ perl -e 'alarm 150; exec @ARGV' xcrun devicectl device install app --device $DEV
 perl -e 'alarm 150; exec @ARGV' xcrun devicectl device process launch --device $DEVICE \
   --terminate-existing com.azanmahmood.reel > build/launch.log 2>&1 \
   || { tail -20 build/launch.log; exit 1; }
-echo "launched at $(date +%H:%M:%S)"
+sleep 4
+# A launch that dies at once (missing framework, crash in init) still "succeeds" above; check it's alive.
+for i in 1 2 3; do
+  if out=$(perl -e 'alarm 60; exec @ARGV' xcrun devicectl device info processes --device $DEVICE 2>/dev/null); then
+    echo "$out" | grep -q "Reel.app/Reel" && { echo "launched at $(date +%H:%M:%S)"; exit 0; }
+    echo "Reel is not running after launch (crashed?). Check: scripts/pull-log.sh"; exit 1
+  fi
+done
+echo "launched at $(date +%H:%M:%S) (could not confirm it is running)"

@@ -21,3 +21,4 @@ REEL_TMDB_TOKEN =
 REEL_TRAKT_CLIENT_ID =
 REEL_TRAKT_CLIENT_SECRET =
 #include? "Secrets.xcconfig"
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
