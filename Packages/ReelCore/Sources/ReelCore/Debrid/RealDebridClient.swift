@@ -5,11 +5,14 @@ public struct ResolvedStream: Sendable, Equatable {
     public let torrentID: String
     public let fileName: String
     public let candidate: SourceCandidate
-    public init(url: URL, torrentID: String, fileName: String, candidate: SourceCandidate) {
-        self.url = url; self.torrentID = torrentID; self.fileName = fileName; self.candidate = candidate
+    /// Already in the user's Real-Debrid account before this play (Kodi's, or one Reel kept): never deleted.
+    public let fromAccount: Bool
+    public init(url: URL, torrentID: String, fileName: String, candidate: SourceCandidate, fromAccount: Bool = false) {
+        self.url = url; self.torrentID = torrentID; self.fileName = fileName; self.candidate = candidate; self.fromAccount = fromAccount
     }
 }
-public enum DebridResult: Sendable, Equatable { case ready(ResolvedStream), notReady }
+/// blocked: Real-Debrid refuses this file (HTTP 451, "infringing_file").
+public enum DebridResult: Sendable, Equatable { case ready(ResolvedStream), notReady, blocked }
 public enum DebridError: Error, Equatable { case signedOut, premiumExpired, unavailable }
 public struct RDAccount: Sendable, Equatable {
     public let username: String
@@ -50,11 +53,44 @@ public actor RealDebridClient: DebridResolving {
         let status: String
         let files: [File]?
         let links: [String]?
-        struct File: Decodable { let id: Int; let path: String; let bytes: Int64 }
+        struct File: Decodable { let id: Int; let path: String; let bytes: Int64; var selected: Int? }
+    }
+
+    struct Owned: Decodable { let id: String; let hash: String; let status: String }
+    private var owned: (at: Date, list: Task<[Owned], Never>)?
+
+    /// The account's torrents, read once per 30 s and shared by the candidates checked in parallel.
+    func accountTorrents() async -> [Owned] {
+        if let owned, Date().timeIntervalSince(owned.at) < 30 { return await owned.list.value }
+        let list = Task { () -> [Owned] in
+            guard let r = try? await self.call("torrents?limit=1000"), r.isSuccess else { return [] }
+            return (try? JSONDecoder().decode([Owned].self, from: r.body)) ?? []
+        }
+        owned = (Date(), list)
+        return await list.value
+    }
+
+    /// A finished torrent already in the account with this file selected: play its link, no add.
+    /// Real-Debrid refuses to add some files again (HTTP 451, "infringing_file") but still plays the ones you have.
+    private func fromAccount(_ candidate: SourceCandidate, for media: MediaRef) async -> ResolvedStream? {
+        guard let mine = await accountTorrents().first(where: { $0.hash.lowercased() == candidate.infoHash.lowercased() && $0.status == "downloaded" }),
+              let info = try? await info(mine.id), let links = info.links else { return nil }
+        let selected = (info.files ?? []).filter { $0.selected == 1 }
+        guard selected.count == links.count,
+              let file = EpisodeFileMatcher.pick(selected.map { DebridFile(id: $0.id, path: $0.path, bytes: $0.bytes) }, for: media, preferredFileName: candidate.fileName),
+              let index = selected.firstIndex(where: { $0.id == file.id }),
+              let un = try? await call("unrestrict/link", form: [("link", links[index])]),
+              let j = jsonObject(un.body), let dl = (j["download"] as? String).flatMap(URL.init(string:)) else { return nil }
+        let name = (j["filename"] as? String) ?? (file.path as NSString).lastPathComponent
+        log.info("rd \(candidate.infoHash.prefix(8)) [\(mine.id)] from your account: \(name)")
+        return ResolvedStream(url: dl, torrentID: mine.id, fileName: name, candidate: candidate, fromAccount: true)
     }
 
     public func resolve(_ candidate: SourceCandidate, for media: MediaRef) async throws -> DebridResult {
+        if let stream = await fromAccount(candidate, for: media) { return .ready(stream) }
+        try Task.checkCancellation()
         let added = try await call("torrents/addMagnet", form: [("magnet", "magnet:?xt=urn:btih:\(candidate.infoHash)")])
+        if added.status == 451 { log.info("rd \(candidate.infoHash.prefix(8)) blocked by Real-Debrid (451)"); return .blocked }
         guard let id = jsonObject(added.body)?["id"] as? String else { throw DebridError.unavailable }
         let tag = "rd \(candidate.infoHash.prefix(8)) [\(id)]"
         do {
@@ -150,7 +186,7 @@ public actor RealDebridClient: DebridResolving {
                 log.error("rd \(method ?? (form == nil ? "GET" : "POST")) \(path) HTTP \(r.status)")
                 throw DebridError.unavailable
             }
-            if !r.isSuccess && r.status != 404 {
+            if !r.isSuccess && r.status != 404 && r.status != 451 {
                 log.error("rd \(path) HTTP \(r.status): \(String(decoding: r.body.prefix(200), as: UTF8.self))")
             }
             return r

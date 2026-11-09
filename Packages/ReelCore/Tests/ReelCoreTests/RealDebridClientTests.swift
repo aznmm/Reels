@@ -15,10 +15,11 @@ struct RealDebridClientTests {
     let candidate = SourceCandidate(infoHash: String(repeating: "a", count: 40), fileName: nil, releaseName: "Movie.2160p",
                                     sizeBytes: nil, seeders: 10, resolutionHint: nil, provider: "test")
 
-    func client(_ mock: MockHTTPClient, expiresIn: TimeInterval = 3000) -> RealDebridClient {
+    func client(_ mock: MockHTTPClient, expiresIn: TimeInterval = 3000, accountList: String? = nil) -> RealDebridClient {
         let store = InMemoryTokenStore()
         store.setTokens(TokenSet(accessToken: "a0", refreshToken: "r1", expiresAt: fixedNow + expiresIn, clientID: "u1", clientSecret: "s1"), for: "rd.tokens")
         let auth = RealDebridAuth(http: mock, store: store, now: { fixedNow }, sleep: { _ in })
+        mock.on(MockHTTPClient.path("rest/1.0/torrents?"), json: accountList ?? "[]")   // the account's torrent list, read before adding
         return RealDebridClient(http: mock, auth: auth, log: testLog, pollDelay: 0, sleep: { _ in })
     }
 
@@ -70,6 +71,26 @@ struct RealDebridClientTests {
         mock.on(MockHTTPClient.path("torrents/delete/T1", method: "DELETE"), status: 204, json: "")
         await #expect(throws: (any Error).self) { try await client(mock).resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1")) }
         #expect(mock.requests.contains { $0.httpMethod == "DELETE" && $0.url!.absoluteString.hasSuffix("torrents/delete/T1") })
+    }
+
+    @Test func usesTheTorrentAlreadyInTheAccount() async throws {   // on the TV: Real-Debrid answers 451 to re-adding a blocked file
+        let hash = String(repeating: "a", count: 40)
+        let mock = MockHTTPClient()
+        let pack = #"{"id":"OLD","status":"downloaded","files":[{"id":1,"path":"/Show/Show.S02E04.1080p.mkv","bytes":900000000,"selected":1},{"id":2,"path":"/Show/Show.S02E05.1080p.mkv","bytes":900000000,"selected":1},{"id":3,"path":"/Show/Show.S02E06.1080p.mkv","bytes":900000000,"selected":0}],"links":["https://real-debrid.com/d/E4","https://real-debrid.com/d/E5"]}"#
+        mock.on(MockHTTPClient.path("torrents/info/OLD"), json: pack)
+        mock.on(MockHTTPClient.path("unrestrict/link"), json: #"{"download":"https://cdn/E5.mkv","filename":"Show.S02E05.1080p.mkv"}"#)
+        let c = client(mock, accountList: #"[{"id":"OLD","hash":"\#(hash.uppercased())","status":"downloaded"}]"#)
+        let result = try await c.resolve(candidate, for: .episode(showTmdb: 1, showImdb: "tt1", season: 2, episode: 5))
+        guard case let .ready(stream) = result else { Issue.record("not ready"); return }
+        #expect(stream.torrentID == "OLD" && stream.fromAccount)
+        #expect(bodyString(try #require(mock.requests.first { $0.url!.path.hasSuffix("unrestrict/link") })) .contains("E5"))
+        #expect(!mock.requests.contains { $0.url!.absoluteString.contains("addMagnet") })
+    }
+
+    @Test func blockedFileIsReportedAsBlocked() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("addMagnet"), status: 451, json: #"{"error":"infringing_file","error_code":35}"#)
+        #expect(try await client(mock).resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1")) == .blocked)
     }
 
     @Test func noMatchingEpisodeFileIsDeleted() async throws {

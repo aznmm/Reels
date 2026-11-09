@@ -15,6 +15,8 @@ struct PlayFlowView: View {
     @State private var preflight: PlayFailure?
     /// P5: the next episode, looked up when playback starts.
     @State private var next: PlayRequest?
+    /// The root cover can run the start task twice when it swaps in from Choose Source: start each attempt once.
+    @State private var startedAttempt = -1
 
     var body: some View {
         ZStack {
@@ -64,6 +66,8 @@ struct PlayFlowView: View {
     }
 
     private func start() async {
+        guard startedAttempt != attempt else { env.log.info("start already running; ignored a second one"); return }
+        startedAttempt = attempt
         await controller?.exit()
         #if DEBUG
         let testResolver: (any PlayResolving)? = TestStream.url.map { FixedResolver(url: $0) }
@@ -106,6 +110,7 @@ struct PlayFlowView: View {
             reason == "signed out" ? "Sign in to Real-Debrid to play. It takes a minute in Settings." : "Real-Debrid needs attention: \(reason)."
         case .sourceUnavailable: "Couldn't reach the source list."
         case .nothingReady: "Nothing is ready on Real-Debrid right now."
+        case .blocked: "Real-Debrid has blocked the files for this one (copyright), so it can't play right now."
         case .streamFailed: "This file won't play."
         }
     }
@@ -114,7 +119,7 @@ struct PlayFlowView: View {
         switch f {
         case .noInternet, .sourceUnavailable: [.retry, .back]
         case .debridNeedsAttention: [.openSettings, .back]
-        case .nothingReady, .streamFailed: [.chooseSource, .back]
+        case .nothingReady, .blocked, .streamFailed: [.chooseSource, .back]
         }
     }
 }

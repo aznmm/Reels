@@ -7,6 +7,8 @@ struct ChooseSourceView: View {
     let request: PlayRequest
     @State private var candidates: [RankedCandidate]?
     @State private var error: String?
+    /// The root cover runs this screen's task twice when it swaps in from the player (seen on the TV).
+    @State private var loadStarted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
@@ -42,6 +44,8 @@ struct ChooseSourceView: View {
         .background(Color.black.ignoresSafeArea())
         .onExitCommand { env.choosingSource = nil }
         .task {
+            guard !loadStarted else { return }
+            loadStarted = true
             do { candidates = try await env.resolver.candidates(for: request.media) }
             catch { self.error = "Couldn't load the source list. Check the internet connection and try again." }
         }

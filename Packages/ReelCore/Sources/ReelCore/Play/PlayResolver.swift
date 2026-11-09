@@ -6,7 +6,7 @@ public struct PlayPlan: Sendable, Equatable {
     public init(stream: ResolvedStream, backups: [ResolvedStream]) { self.stream = stream; self.backups = backups }
 }
 
-public enum PlayFailure: Error, Equatable { case noInternet, debridNeedsAttention(String), sourceUnavailable, nothingReady, streamFailed }
+public enum PlayFailure: Error, Equatable { case noInternet, debridNeedsAttention(String), sourceUnavailable, nothingReady, blocked, streamFailed }
 
 public protocol PlayResolving: Sendable {
     func candidates(for media: MediaRef) async throws -> [RankedCandidate]
@@ -70,6 +70,7 @@ public actor PlayResolver: PlayResolving {
         let start = Date()
         let ranked = Array(try await candidates(for: media).prefix(maxCandidates))
         var readyThisRun: [ResolvedStream] = []
+        var blocked = 0
         do {
             for batchStart in stride(from: 0, to: ranked.count, by: batchSize) {
                 try Task.checkCancellation()
@@ -87,6 +88,7 @@ public actor PlayResolver: PlayResolving {
                         switch result {
                         case let .success(.ready(stream)): results[i] = stream; readyThisRun.append(stream)
                         case .success(.notReady): break
+                        case .success(.blocked): blocked += 1
                         case let .failure(e as DebridError) where e != .unavailable: firstError = firstError ?? e
                         case let .failure(e as CancellationError): firstError = firstError ?? e
                         case .failure: break   // one candidate failing (e.g. a 503) is just not ready
@@ -105,12 +107,16 @@ public actor PlayResolver: PlayResolving {
             // Clean up every torrent this run made ready, in tasks that the cancellation can't abort.
             let debrid = debrid, ready = readyThisRun
             log.info("resolve stopped for \(media.logName) (\(error)); deleting \(ready.count) ready torrents")
-            await Task { for s in ready { await debrid.delete(torrentID: s.torrentID) } }.value
+            await Task { for s in ready where !s.fromAccount { await debrid.delete(torrentID: s.torrentID) } }.value
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { throw CancellationError() }
             if let e = error as? DebridError { throw Self.map(e) }
             throw error
         }
-        log.info("nothing ready for \(media.logName) after \(ranked.count) candidates")
+        if blocked > 0 && blocked == ranked.count {
+            log.info("Real-Debrid blocks all \(blocked) files for \(media.logName)")
+            throw PlayFailure.blocked
+        }
+        log.info("nothing ready for \(media.logName) after \(ranked.count) candidates (\(blocked) blocked)")
         throw PlayFailure.nothingReady
     }
 
@@ -119,6 +125,7 @@ public actor PlayResolver: PlayResolving {
             switch try await debrid.resolve(candidate.candidate, for: media) {
             case let .ready(stream): return stream
             case .notReady: throw PlayFailure.nothingReady
+            case .blocked: throw PlayFailure.blocked
             }
         } catch let e as DebridError {
             throw Self.map(e)
@@ -128,7 +135,7 @@ public actor PlayResolver: PlayResolving {
     }
 
     public func release(_ streams: [ResolvedStream]) async {
-        for s in streams { await debrid.delete(torrentID: s.torrentID) }
+        for s in streams where !s.fromAccount { await debrid.delete(torrentID: s.torrentID) }
     }
 
     static func map(_ e: DebridError) -> PlayFailure {

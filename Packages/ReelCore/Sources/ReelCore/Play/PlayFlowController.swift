@@ -173,7 +173,10 @@ public struct SkipPrompt: Sendable, Equatable {
                 await reporter.report(.stop, media: media, progress: progressNow())
             }
             engine.stop()
-            await resolver.release([plan.stream] + plan.backups)
+            // Keep the file that played: Resume then finds it in the account at once, even if Real-Debrid
+            // would refuse to add it again (451). Only the unused backups are removed.
+            let played = usedBackup ? plan.backups.first : plan.stream
+            await resolver.release(([plan.stream] + plan.backups).filter { $0 != played })
         }
     }
 

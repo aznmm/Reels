@@ -147,7 +147,7 @@ struct PlayFlowControllerTests {
         engine.currentTime = 3000
         await c.exit()
         #expect(await reporter.events.last.map { [$0.0 == .stop, $0.1 == 50] } == [true, true])
-        #expect(await resolver.released.map(\.torrentID) == ["ta", "tb"])
+        #expect(await resolver.released.map(\.torrentID) == ["tb"])   // the file you watched stays, so Resume finds it again
         #expect(engine.stopped)
     }
 

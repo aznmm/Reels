@@ -14,7 +14,7 @@ struct FakeSource: SourceProvider {
 
 /// Behaviour per info hash: ready after a delay, notReady, throw, or suspend until cancelled.
 actor FakeDebrid: DebridResolving {
-    enum Mode { case ready(delay: TimeInterval), notReady, fail(DebridError), suspend }
+    enum Mode { case ready(delay: TimeInterval), notReady, blocked, fail(DebridError), suspend }
     var modes: [String: Mode]
     var resolveCalls: [String] = []
     var deleted: [String] = []
@@ -27,6 +27,7 @@ actor FakeDebrid: DebridResolving {
             if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
             return .ready(ResolvedStream(url: URL(string: "https://x/\(c.infoHash)")!, torrentID: "t-\(c.infoHash)", fileName: c.releaseName, candidate: c))
         case .notReady: return .notReady
+        case .blocked: return .blocked
         case let .fail(e): throw e
         case .suspend:
             while true { try await Task.sleep(for: .seconds(0.05)) }
@@ -45,6 +46,22 @@ struct PlayResolverTests {
     let media = MediaRef.movie(tmdb: 1, imdb: "tt1")
     func resolver(_ sources: [SourceProvider], _ debrid: FakeDebrid) -> PlayResolver {
         PlayResolver(sources: sources, debrid: debrid, rules: { .default }, log: testLog)
+    }
+
+    @Test func everyFileBlockedSaysSo() async throws {   // on the TV: R.J. Decker S2 E5, every add answered 451
+        let debrid = FakeDebrid(["h1": .blocked, "h2": .blocked, "h3": .blocked])
+        await #expect(throws: PlayFailure.blocked) { try await resolver([FakeSource(items: ranked(3))], debrid).resolve(media) }
+        let some = FakeDebrid(["h1": .blocked, "h2": .notReady, "h3": .blocked])
+        await #expect(throws: PlayFailure.nothingReady) { try await resolver([FakeSource(items: ranked(3))], some).resolve(media) }
+    }
+
+    @Test func releaseKeepsTorrentsThatWereAlreadyInTheAccount() async {
+        let debrid = FakeDebrid([:])
+        let c = ranked(2)
+        let mine = ResolvedStream(url: URL(string: "https://x/1")!, torrentID: "NEW", fileName: "a", candidate: c[0])
+        let theirs = ResolvedStream(url: URL(string: "https://x/2")!, torrentID: "OLD", fileName: "b", candidate: c[1], fromAccount: true)
+        await resolver([], debrid).release([mine, theirs])
+        #expect(await debrid.deleted == ["NEW"])
     }
 
     @Test func picksHighestRankedReadyNotFirstToAnswer() async throws {
