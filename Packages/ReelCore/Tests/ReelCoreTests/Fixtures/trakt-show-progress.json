@@ -1,0 +1,2 @@
+{"aired":20,"completed":17,"seasons":[{"number":1,"episodes":[{"number":1,"completed":true},{"number":2,"completed":true}]},{"number":2,"episodes":[{"number":4,"completed":true},{"number":5,"completed":true},{"number":6,"completed":false}]}],
+ "next_episode":{"season":2,"number":6,"title":"Peekaboo","ids":{"trakt":5,"tmdb":62097}}}
