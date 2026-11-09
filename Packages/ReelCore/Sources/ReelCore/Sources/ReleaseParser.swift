@@ -22,6 +22,8 @@ public struct ReleaseInfo: Sendable, Equatable {
     public var container: String?
     /// The name says the audio is a non-English dub (and doesn't also list English). Ranked last.
     public var foreignAudio = false
+    /// The name has a tag Real-Debrid's filter refuses (since May 2026: WEB-DL, WEBRip, WEB.H264…). Tried last, never dropped.
+    public var likelyBlocked = false
 }
 
 public enum ReleaseParser {
@@ -87,6 +89,14 @@ public enum ReleaseParser {
 
         return ReleaseInfo(resolution: resolution, codec: codec, source: source, hdr: hdr, audio: audio,
                            is3D: has("3d", "hsbs", "sbs", "halfsbs"), sizeBytes: sizeBytes, seeders: seeders, container: container,
-                           foreignAudio: foreign)
+                           foreignAudio: foreign, likelyBlocked: likelyBlocked(name))
+    }
+
+    /// Real-Debrid matches file names, case-sensitive for the WEB tags: "WEB.h264-ETHEL" and "web.h264" played on the TV,
+    /// every "WEB-DL" was refused (HTTP 451). Pattern as reported by users in Nov 2026; Real-Debrid publishes none.
+    static func likelyBlocked(_ name: String) -> Bool {
+        name.contains("WEB-DL") || name.contains("WEB.x264") || name.contains("WEB.H264")
+            || name.range(of: #"WEBRip|BDRip|HDRip|DVDRip|HDTV\.x264|HDTV\.XviD|BluRay\.x264|\d+p\.BluRay\.DTS"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
     }
 }

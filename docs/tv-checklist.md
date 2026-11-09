@@ -37,3 +37,5 @@ Still needs the remote: the button presses below, and one real watch to confirm 
 
 ## 6. Top Shelf (with you present)
 - [ ] Add the Top Shelf extension. It needs a second provisioning profile and an App Group on the free Apple ID, which might fail or take a sideload slot, so it's done while you can approve.
+
+- 2026-11-09 12:06: Shrinking S3 E1 (all 20 WEB-DL files refused, 451) now plays in 12 s: names Real-Debrid filters (WEB-DL, WEBRip, WEB.H264…) are tried last; WEB.h264-ETHEL picked.

@@ -33,6 +33,8 @@ public actor RealDebridClient: DebridResolving {
     let log: AppLog
     let pollDelay: TimeInterval
     let sleep: @Sendable (TimeInterval) async throws -> Void
+    /// Files Real-Debrid refused (451) since launch: answered at once next time instead of asking (and waiting on rate limits) again.
+    var refused = Set<String>()
 
     public init(http: HTTPClient, auth: RealDebridAuth, log: AppLog, pollDelay: TimeInterval = 1,
                 sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
@@ -89,8 +91,14 @@ public actor RealDebridClient: DebridResolving {
     public func resolve(_ candidate: SourceCandidate, for media: MediaRef) async throws -> DebridResult {
         if let stream = await fromAccount(candidate, for: media) { return .ready(stream) }
         try Task.checkCancellation()
+        let hash = candidate.infoHash.lowercased()
+        if refused.contains(hash) { return .blocked }
         let added = try await call("torrents/addMagnet", form: [("magnet", "magnet:?xt=urn:btih:\(candidate.infoHash)")])
-        if added.status == 451 { log.info("rd \(candidate.infoHash.prefix(8)) blocked by Real-Debrid (451)"); return .blocked }
+        if added.status == 451 {
+            refused.insert(hash)
+            log.info("rd \(candidate.infoHash.prefix(8)) blocked by Real-Debrid (451)")
+            return .blocked
+        }
         guard let id = jsonObject(added.body)?["id"] as? String else { throw DebridError.unavailable }
         let tag = "rd \(candidate.infoHash.prefix(8)) [\(id)]"
         do {

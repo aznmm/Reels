@@ -61,6 +61,7 @@ public actor PlayResolver: PlayResolving {
             info.hdr.formUnion(fileInfo.hdr); info.audio.formUnion(fileInfo.audio)
             info.is3D = info.is3D || fileInfo.is3D
             info.foreignAudio = info.foreignAudio || fileInfo.foreignAudio
+            info.likelyBlocked = info.likelyBlocked || fileInfo.likelyBlocked
             info.container = fileInfo.container ?? info.container
             return (c, info)
         }

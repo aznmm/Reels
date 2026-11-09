@@ -93,6 +93,15 @@ struct RealDebridClientTests {
         #expect(try await client(mock).resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1")) == .blocked)
     }
 
+    @Test func aRefusedFileIsNotAskedForAgain() async throws {   // on the TV: 20 refusals took 39 s, slowed by rate limits
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("addMagnet"), status: 451, json: #"{"error":"infringing_file","error_code":35}"#)
+        let rd = client(mock)
+        _ = try await rd.resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1"))
+        #expect(try await rd.resolve(candidate, for: .movie(tmdb: 1, imdb: "tt1")) == .blocked)
+        #expect(mock.requests.filter { $0.url?.path.contains("addMagnet") == true }.count == 1)
+    }
+
     @Test func noMatchingEpisodeFileIsDeleted() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("addMagnet"), status: 201, json: RD.added)

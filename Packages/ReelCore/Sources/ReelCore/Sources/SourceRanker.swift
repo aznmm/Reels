@@ -44,6 +44,7 @@ public enum SourceRanker {
             let outsideSweet = sweet.map { range in size.map { !range.contains($0) } ?? true } ?? false
             return [
                 i.foreignAudio ? 1 : 0,   // English first: a dub never beats an English release, even at a higher resolution
+                i.likelyBlocked ? 1 : 0,  // then names Real-Debrid's filter lets through, before the 20-file limit runs out
                 groups.firstIndex(of: i.resolution) ?? 9,
                 oversizedRemux ? 1 : 0,
                 dvPenalty ? 1 : 0,
