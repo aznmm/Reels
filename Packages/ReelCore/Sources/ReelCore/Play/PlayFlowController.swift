@@ -25,8 +25,11 @@ public struct SkipPrompt: Sendable, Equatable {
     @ObservationIgnored let engine: any PlaybackEngine
     @ObservationIgnored let reporter: ScrobbleReporting
     @ObservationIgnored let segmentClient: SegmentClient?
-    @ObservationIgnored let log: AppLog
+    @ObservationIgnored public let log: AppLog
     @ObservationIgnored let durationPoll: TimeInterval
+    /// A load that hasn't learned the file's length by then never will (a start past the end hangs the engine).
+    @ObservationIgnored let loadTimeout: TimeInterval
+    @ObservationIgnored private var loadFinished = false
     @ObservationIgnored private var resolveTask: Task<PlayPlan, Error>?
     @ObservationIgnored private var plan: PlayPlan?
     @ObservationIgnored private var usedBackup = false
@@ -38,10 +41,10 @@ public struct SkipPrompt: Sendable, Equatable {
     @ObservationIgnored private var skipped = Set<Double>()
 
     public init(media: MediaRef, resumeProgress: Double?, runtimeMinutes: Int? = nil, resolver: PlayResolving, engine: any PlaybackEngine,
-                reporter: ScrobbleReporting, segments: SegmentClient?, log: AppLog, durationPoll: TimeInterval = 0.25) {
+                reporter: ScrobbleReporting, segments: SegmentClient?, log: AppLog, durationPoll: TimeInterval = 0.25, loadTimeout: TimeInterval = 20) {
         self.media = media; self.resumeProgress = resumeProgress; self.runtimeMinutes = runtimeMinutes
         self.resolver = resolver; self.engine = engine; self.reporter = reporter; self.segmentClient = segments
-        self.log = log; self.durationPoll = durationPoll
+        self.log = log; self.durationPoll = durationPoll; self.loadTimeout = loadTimeout
     }
 
     public func start() async {
@@ -73,35 +76,56 @@ public struct SkipPrompt: Sendable, Equatable {
         }
         // R2: start near the spot using the catalog runtime, then correct with the real duration (R1: before scrobble start).
         let estimate = (resumeProgress ?? 0) / 100 * Double((runtimeMinutes ?? 0) * 60)
-        await engine.load(url: plan.stream.url, startAt: estimate)
-        await waitForDuration()
+        var start = estimate
+        var opened = await open(plan.stream.url, at: start)
+        if opened == .timedOut && start > 0 && !exited {
+            // The runtime guess put the start past the end (or the engine stuck seeking): open at 0, then seek below.
+            start = 0
+            log.info("retrying from the beginning: \(plan.stream.fileName)")
+            opened = await open(plan.stream.url, at: 0)
+        }
         guard !exited else { return }
-        if case let .failed(message) = engine.status {
+        if opened != .ok {
             // Try the backup here, at the resume spot, and only report start once something plays (R1).
-            log.error("first file failed to start: \(message)")
+            log.error("first file failed to start: \(opened == .timedOut ? "timed out" : "\(engine.status)")")
             guard let backup = plan.backups.first else { log.error("stream failed twice for \(media.logName)"); state = .failed(.streamFailed); return }
             usedBackup = true
-            log.info("trying backup at \(Int(estimate)) s: \(backup.fileName)")
-            await engine.load(url: backup.url, startAt: estimate)
-            await waitForDuration()
+            log.info("trying backup at \(Int(start)) s: \(backup.fileName)")
+            opened = await open(backup.url, at: start)
             guard !exited else { return }
-            if case .failed = engine.status { log.error("stream failed twice for \(media.logName)"); state = .failed(.streamFailed); return }
+            if opened != .ok { log.error("stream failed twice for \(media.logName)"); state = .failed(.streamFailed); return }
         }
         if let p = resumeProgress, engine.duration > 0 {
             let target = p / 100 * engine.duration
-            if abs(target - estimate) > 20 { await engine.seek(to: target) }
+            if abs(target - start) > 20 { await engine.seek(to: target) }
         }
         state = .playing
-        log.info("playing \(media.logName) \(String(format: "%.1f", Date().timeIntervalSince(pressed))) s after Play; \(plan.stream.fileName)")
+        log.info("playing \(media.logName) \(String(format: "%.1f", Date().timeIntervalSince(pressed))) s after Play at \(Int(engine.currentTime))/\(Int(engine.duration)) s; \(plan.stream.fileName)")
         await reporter.report(.start, media: media, progress: progressNow())
         startCheckpoints()
     }
 
-    private func waitForDuration() async {
-        while engine.duration <= 0, !exited {
-            if case .failed = engine.status { return }
+    enum Opened { case ok, failed, timedOut }
+
+    /// Loads and waits until the file's length is known, giving up after `loadTimeout`.
+    private func open(_ url: URL, at start: TimeInterval) async -> Opened {
+        loadFinished = false
+        let loader = Task { [weak self, engine] in
+            await engine.load(url: url, startAt: start)
+            self?.loadFinished = true
+        }
+        let deadline = Date().addingTimeInterval(loadTimeout)
+        while !(loadFinished && engine.duration > 0), !exited {
+            if loadFinished, case .failed = engine.status { return .failed }   // not the previous file's leftover status
+            if Date() > deadline {
+                log.error("player load timed out after \(Int(loadTimeout)) s (start \(Int(start)) s)")
+                loader.cancel()
+                engine.stop()
+                return .timedOut
+            }
             try? await Task.sleep(for: .seconds(durationPoll))
         }
+        return .ok
     }
 
     public func engineStatusChanged() {

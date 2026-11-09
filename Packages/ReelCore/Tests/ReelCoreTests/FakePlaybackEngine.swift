@@ -21,8 +21,15 @@ final class FakePlaybackEngine: PlaybackEngine {
 
     var failURLs: Set<URL> = []
     var durationAfterLoad: TimeInterval?
+    /// A start past this point never finishes loading until stop() (seen on the TV: a start past the end of the file).
+    var hangWhenStartingAfter: TimeInterval?
     func load(url: URL, startAt: TimeInterval) async {
         loads.append((url, startAt))
+        stopped = false
+        if let h = hangWhenStartingAfter, startAt > h {
+            while !stopped { try? await Task.sleep(for: .milliseconds(5)) }
+            return
+        }
         if failURLs.contains(url) { status = .failed("boom"); return }
         status = .playing; currentTime = startAt
         if let d = durationAfterLoad { duration = d }

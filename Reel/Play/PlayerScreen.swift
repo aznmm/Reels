@@ -47,6 +47,7 @@ struct PlayerScreen: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .task {
                         // Default action is Play (Umbrella playnext theme 3): count down, then play the next episode.
+                        controller.log.info("Play Next card at \(Int(engine.currentTime))/\(Int(engine.duration)) s")
                         var i = 10
                         while i > 0 {
                             countdown = i
@@ -54,6 +55,7 @@ struct PlayerScreen: View {
                             if Task.isCancelled { return }
                             if engine.status != .paused { i -= 1 }      // paused during the credits: hold the count
                         }
+                        controller.log.info("Play Next: countdown finished")
                         onPlayNext()
                     }
             } else if let prompt = controller.skipPrompt, !showPanel {
@@ -81,7 +83,7 @@ struct PlayerScreen: View {
             controller.engineStatusChanged()
             // Don't leave a black screen when the file ends (stage 4 adds Play Next for episodes).
             if status == .ended {
-                if next != nil && !playNextDismissed { onPlayNext(); return }
+                if next != nil && !playNextDismissed { controller.log.info("Play Next: episode ended"); onPlayNext(); return }
                 Task { try? await Task.sleep(for: .seconds(1.5)); onExit() }
             }
         }

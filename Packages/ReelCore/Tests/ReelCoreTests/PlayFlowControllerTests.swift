@@ -41,7 +41,7 @@ struct PlayFlowControllerTests {
 
     func make(_ resolver: FakeResolver, engine: FakePlaybackEngine, reporter: RecordingReporter, resume: Double? = nil, runtime: Int? = nil) -> PlayFlowController {
         PlayFlowController(media: media, resumeProgress: resume, runtimeMinutes: runtime, resolver: resolver, engine: engine,
-                           reporter: reporter, segments: nil, log: testLog, durationPoll: 0.01)
+                           reporter: reporter, segments: nil, log: testLog, durationPoll: 0.01, loadTimeout: 0.2)
     }
 
     @Test func resumesAfterDurationKnown() async throws {
@@ -96,6 +96,24 @@ struct PlayFlowControllerTests {
         #expect(engine.loads.last?.0 == b.url)
         #expect(engine.loads.last?.1 == 1200)                 // backup starts at the resume spot, not at 0
         #expect(await reporter.events.first.map { [$0.0 == .start, $0.1 == 40] } == [true, true])
+    }
+
+    @Test func startThatNeverLoadsRetriesFromTheBeginning() async {   // on the TV: 94% of TMDb's 22 min is past the file's end
+        let engine = FakePlaybackEngine(); engine.durationAfterLoad = 1219; engine.hangWhenStartingAfter = 1219
+        let c = make(FakeResolver(plan: PlayPlan(stream: stream("a"), backups: [stream("b")])), engine: engine, reporter: RecordingReporter(), resume: 94, runtime: 22)
+        await c.start()
+        #expect(c.state == .playing)
+        #expect(engine.loads.map(\.0.absoluteString) == ["https://rd/a", "https://rd/a"])
+        #expect(engine.loads.map(\.1) == [1240.8, 0])
+        #expect(abs((engine.seeks.last ?? 0) - 1145.86) < 0.01)   // then the resume spot from the real length
+    }
+
+    @Test func loadThatNeverFinishesTriesTheBackupThenFails() async {
+        let engine = FakePlaybackEngine(); engine.hangWhenStartingAfter = -1   // every load hangs
+        let c = make(FakeResolver(plan: PlayPlan(stream: stream("a"), backups: [stream("b")])), engine: engine, reporter: RecordingReporter())
+        await c.start()
+        #expect(engine.loads.map(\.0.absoluteString) == ["https://rd/a", "https://rd/b"])
+        #expect(c.state == .failed(.streamFailed))
     }
 
     @Test func noBackupFailsImmediately() async {

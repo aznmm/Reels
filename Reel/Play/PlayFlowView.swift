@@ -67,9 +67,13 @@ struct PlayFlowView: View {
         await controller?.exit()
         #if DEBUG
         let testResolver: (any PlayResolving)? = TestStream.url.map { FixedResolver(url: $0) }
+        let reporter: any ScrobbleReporting = TestStream.noScrobble ? NoScrobble() : env.reporter
         #else
         let testResolver: (any PlayResolving)? = nil
+        let reporter: any ScrobbleReporting = env.reporter
         #endif
+        // Play right after launch (Top Shelf, a fast press) must not beat the sign-in check and say "signed out".
+        for _ in 0..<100 where !env.accountsChecked { try? await Task.sleep(for: .milliseconds(100)) }
         if testResolver == nil && !env.rdSignedIn { preflight = .debridNeedsAttention("signed out"); return }
         preflight = nil
         await Task.yield()                     // let the loading screen draw before the engine spins up
@@ -78,7 +82,7 @@ struct PlayFlowView: View {
         if engine == nil { env.log.info("engine ready in \(String(format: "%.2f", Date().timeIntervalSince(made))) s") }
         engine = e
         let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
-                                   resolver: testResolver ?? request.chosen.map { ChosenResolver(base: env.resolver, chosen: $0) } ?? env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
+                                   resolver: testResolver ?? request.chosen.map { ChosenResolver(base: env.resolver, chosen: $0) } ?? env.resolver, engine: e, reporter: reporter, segments: env.segments, log: env.log)
         controller = c
         #if DEBUG
         let noPlayNext = UserDefaults.standard.bool(forKey: "ReelNoPlayNext")   // click test of the bare player

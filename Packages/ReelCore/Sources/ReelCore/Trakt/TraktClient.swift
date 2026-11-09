@@ -146,7 +146,12 @@ public actor TraktClient: TraktScrobbling {
     public func scrobble(_ action: ScrobbleAction, media: MediaRef, progress: Double) async throws {
         var body = mediaBody(media)
         body["progress"] = (progress * 100).rounded() / 100
-        let r = try await send("POST", "/scrobble/\(action.rawValue)", body: body)
+        // Trakt removed /scrobble/pause (Dec 2025; it answers 422). A stop under 80% saves the spot the same way.
+        let r = try await send("POST", "/scrobble/\(action == .start ? "start" : "stop")", body: body)
+        if r.status == 422 && action != .start {   // stop has a minimum progress: a few seconds in, there's no spot to save
+            log.info("trakt \(action.rawValue) \(media.logName) \(String(format: "%.1f", progress))%: too little watched to save (HTTP 422)")
+            return
+        }
         guard r.isSuccess || r.status == 409 else { throw TraktError.http(r.status) }
         log.info("trakt scrobble \(action.rawValue) \(media.logName) \(String(format: "%.1f", progress))% → HTTP \(r.status)")
         if action != .start { invalidatePlayback() }

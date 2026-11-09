@@ -118,8 +118,11 @@ public final class AetherPlayerEngine: PlayerEngine {
         loadStarted = Date(); stalls = 0; userTouchedSubtitles = false
         diagnostics = [:]
         stopped = false
+        loads += 1
+        let mine = loads
         do {
             _ = try await engine.load(url: url, startPosition: startAt > 0 ? startAt : nil, options: LoadOptions(matchContentEnabled: true))
+            guard mine == loads else { log.info("player: an older load finished late; ignored"); return }   // timed out and replaced
             guard !stopped else { engine.stop(); log.info("player load finished after stop; not playing"); return }
             engine.play()
         } catch is CancellationError {
@@ -143,6 +146,7 @@ public final class AetherPlayerEngine: PlayerEngine {
     }
     /// Set by stop(); a load still in flight when Back is pressed must not start playing afterwards.
     private var stopped = false
+    private var loads = 0
     public func stop() { stopped = true; engine?.stop() }
 
     public func makeView() -> AnyView {

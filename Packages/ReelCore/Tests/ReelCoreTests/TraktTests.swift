@@ -129,6 +129,26 @@ struct TraktClientTests {
         try await c.scrobble(.stop, media: .movie(tmdb: 155, imdb: "tt0468569"), progress: 95)
     }
 
+    @Test func pauseIsSentAsStopBecauseTraktRemovedPause() async throws {   // on-TV log: pause → HTTP 422
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/scrobble/stop"), status: 201, json: "{}")
+        let (c, _) = signedIn(mock)
+        try await c.scrobble(.pause, media: .movie(tmdb: 155, imdb: "tt0468569"), progress: 40)
+        #expect(mock.requests.count == 1)
+        #expect(mock.requests[0].url!.path.hasSuffix("/scrobble/stop"))
+        let body = try #require(jsonObject(mock.requests[0].httpBody!))
+        #expect(body["progress"] as? Double == 40)
+    }
+
+    @Test func tooLittleWatchedToSaveIsNotAnError() async throws {   // stop has a minimum progress: 0.2% → 422
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/scrobble/stop"), status: 422, json: "{}")
+        mock.on(MockHTTPClient.path("/scrobble/stop"), status: 422, json: "{}")
+        let (c, _) = signedIn(mock)
+        try await c.scrobble(.pause, media: .movie(tmdb: 155, imdb: "tt0468569"), progress: 0.1)
+        try await c.scrobble(.stop, media: .movie(tmdb: 155, imdb: "tt0468569"), progress: 0.2)
+    }
+
     @Test func showProgressNext() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("/shows/tt0903747/progress/watched"), json: try fixtureString("trakt-show-progress.json"))
