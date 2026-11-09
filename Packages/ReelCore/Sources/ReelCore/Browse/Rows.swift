@@ -87,6 +87,14 @@ public enum ContinueWatching {
         return out
     }
 
+    /// Take one from each list in turn, skipping duplicates.
+    public static func roundRobin(_ lists: [[CatalogItem]]) -> [CatalogItem] {
+        var out: [CatalogItem] = [], seen = Set<String>()
+        let longest = lists.map(\.count).max() ?? 0
+        for i in 0..<longest { for l in lists where i < l.count && seen.insert(l[i].key).inserted { out.append(l[i]) } }
+        return out
+    }
+
     /// L5: alternate movies and shows, drop excluded keys and duplicates, cap.
     public static func interleave(_ movies: [CatalogItem], _ shows: [CatalogItem], excluding: Set<String>, cap: Int = 40) -> [CatalogItem] {
         var out: [CatalogItem] = []

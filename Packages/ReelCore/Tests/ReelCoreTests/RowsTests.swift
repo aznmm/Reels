@@ -29,3 +29,11 @@ struct RowsTests {
         #expect(ContinueWatching.interleave((1...50).map { item($0, .movie) }, [], excluding: []).count == 40)
     }
 }
+
+struct RoundRobinTests {
+    func item(_ id: Int) -> CatalogItem { CatalogItem(id: id, kind: .movie, title: "\(id)", year: nil, posterPath: nil, backdropPath: nil, overview: "") }
+    @Test func takesOneFromEachListInTurn() {
+        let out = ContinueWatching.roundRobin([[item(1), item(2), item(3)], [item(4)], [item(5), item(1)]])
+        #expect(out.map(\.id) == [1, 4, 5, 2, 3])
+    }
+}

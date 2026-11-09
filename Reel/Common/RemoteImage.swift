@@ -16,9 +16,8 @@ struct RemoteImage: View {
     }
 }
 
-/// Poster card with the long-press menu (Kodi carry-over M2): Play, My List, Mark as Watched, Information.
+/// Poster card with the long-press menu (Kodi carry-over M2).
 struct PosterCard: View {
-    @Environment(AppEnvironment.self) private var env
     let item: CatalogItem
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
@@ -34,18 +33,42 @@ struct PosterCard: View {
                 }
         }
         .buttonStyle(.card)
-        .contextMenu {
+        .catalogMenu(item, open: open, play: play)
+    }
+}
+
+extension View {
+    /// M2: the long-press menu on any title: Play, Add/Remove My List, Mark as Watched, Information. Nothing else.
+    func catalogMenu(_ item: CatalogItem, media: MediaRef? = nil, open: @escaping (CatalogItem) -> Void, play: @escaping (PlayRequest) -> Void,
+                     playRequest: (() -> PlayRequest)? = nil) -> some View {
+        modifier(CatalogMenu(item: item, media: media, open: open, play: play, playRequest: playRequest))
+    }
+}
+
+private struct CatalogMenu: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    let item: CatalogItem
+    /// Set for a Continue Watching card: the exact episode or movie to mark.
+    let media: MediaRef?
+    let open: (CatalogItem) -> Void
+    let play: (PlayRequest) -> Void
+    let playRequest: (() -> PlayRequest)?
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
             Button("Play", systemImage: "play.fill") {
+                if let playRequest { play(playRequest()); return }
                 Task { if let r = await env.playRequest(for: item) { play(r) } }
             }
             Button(env.isOnMyList(item) ? "Remove from My List" : "Add to My List",
                    systemImage: env.isOnMyList(item) ? "minus" : "plus") {
                 Task { await env.toggleMyList(item) }
             }
-            if item.kind == .movie {
+            if media != nil || item.kind == .movie {
                 Button("Mark as Watched", systemImage: "checkmark") {
                     Task {
-                        if let m = try? await env.tmdb.movie(item.id), let imdb = m.imdbID {
+                        if let media { await env.markWatched(media, title: item.title) }
+                        else if let m = try? await env.tmdb.movie(item.id), let imdb = m.imdbID {
                             await env.markWatched(.movie(tmdb: item.id, imdb: imdb), title: item.title)
                         }
                     }

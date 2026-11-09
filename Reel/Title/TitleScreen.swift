@@ -72,7 +72,7 @@ struct TitleScreen: View {
                     Label("My List", systemImage: env.isOnMyList(item) ? "checkmark" : "plus")
                 }
                 if let m = movie, let imdb = m.imdbID {
-                    Button { Task { await env.markWatched(.movie(tmdb: item.id, imdb: imdb), title: item.title); env.progressVersion += 1 } } label: {
+                    Button { Task { await env.markWatched(.movie(tmdb: item.id, imdb: imdb), title: item.title) } } label: {
                         Label("Mark Watched", systemImage: "eye")
                     }
                 }

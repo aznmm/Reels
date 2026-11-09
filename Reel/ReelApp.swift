@@ -15,8 +15,11 @@ struct ReelApp: App {
     var body: some Scene {
         WindowGroup {
             @Bindable var env = env
-            // Kodi carry-over L1: side menu. Home / Movies / TV Shows arrive in stage 3.
+            // Kodi carry-over L1: side menu with Home, Movies, TV Shows first.
             TabView(selection: $env.selectedTab) {
+                Tab("Home", systemImage: "house", value: AppTab.home) { RowsScreen(banner: Rows.homeBanner, rows: Rows.home) }
+                Tab("Movies", systemImage: "film", value: AppTab.movies) { RowsScreen(banner: Rows.moviesBanner, rows: Rows.movies) }
+                Tab("TV Shows", systemImage: "tv", value: AppTab.tv) { RowsScreen(banner: Rows.tvBanner, rows: Rows.tv) }
                 Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) { SearchScreen() }
                 Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsScreen() }
                 Tab("Engine Test", systemImage: "play.rectangle", value: AppTab.engineTest) { EngineTestScreen() }

@@ -38,10 +38,12 @@ final class AppEnvironment {
     var rdSignedIn = false
     var traktUser: String?
     var traktSignedIn = false
+    /// True once the first account check has finished (so "Sign in" hints don't flash at launch).
+    var accountsChecked = false
     /// Catalog keys ("movie-155") on My List (the Trakt watchlist).
     var myList: Set<String> = []
     var toast: String?
-    var selectedTab: AppTab = .search
+    var selectedTab: AppTab = .home
     /// Bumped after playback so title pages re-read Trakt progress.
     var progressVersion = 0
     var qualityRules: QualityRules {
@@ -109,6 +111,7 @@ final class AppEnvironment {
         } else {
             traktUser = nil; myList = []
         }
+        accountsChecked = true
     }
 
     func refreshMyList() async {
@@ -136,8 +139,18 @@ final class AppEnvironment {
     }
 
     func markWatched(_ media: MediaRef, title: String) async {
-        do { try await trakt.markWatched(media); showToast("Marked \(title) as watched") }
+        guard traktSignedIn else { showToast("Sign in to Trakt in Settings to mark titles watched"); return }
+        do { try await trakt.markWatched(media); showToast("Marked \(title) as watched"); progressVersion += 1 }
         catch { showToast("Couldn't mark as watched") }
+    }
+
+    /// After the player closes: give the last scrobble a moment to reach Trakt, then refresh progress everywhere.
+    func playbackEnded() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            await trakt.invalidatePlayback()
+            progressVersion += 1
+        }
     }
 
     func showToast(_ text: String) {
@@ -184,7 +197,7 @@ final class AppEnvironment {
     }
 }
 
-enum AppTab: Hashable { case search, settings, engineTest }
+enum AppTab: Hashable { case home, movies, tv, search, settings, engineTest }
 
 private final class WeakBox: @unchecked Sendable { weak var env: AppEnvironment? }
 private final class RulesBox: @unchecked Sendable { var value = QualityRules.default }

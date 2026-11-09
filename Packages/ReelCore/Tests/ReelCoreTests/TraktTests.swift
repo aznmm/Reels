@@ -180,3 +180,51 @@ struct SegmentClientTests {
         #expect(s.intro == nil && s.recaps.isEmpty && s.creditsStart == nil)
     }
 }
+
+struct TraktRowsTests {
+    func client(_ mock: MockHTTPClient) -> TraktClient { TraktClientTests().signedIn(mock).0 }
+
+    @Test func continueEntriesFromPlayback() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/sync/playback/movies"), json: try fixtureString("trakt-playback-movies.json"))
+        mock.on(MockHTTPClient.path("/sync/playback/episodes"), json: #"[{"progress":41.5,"paused_at":"2026-11-08T01:00:00.000Z","type":"episode","episode":{"season":2,"number":7,"ids":{"tmdb":9}},"show":{"title":"Severance","ids":{"tmdb":95396,"imdb":"tt11280740"}}},{"progress":0.4,"paused_at":"2026-11-08T02:00:00.000Z","type":"episode","episode":{"season":1,"number":1},"show":{"ids":{"tmdb":1,"imdb":"tt1"}}}]"#)
+        let c = client(mock)
+        let movies = try await c.continueMovies()
+        #expect(movies.map(\.media) == [.movie(tmdb: 155, imdb: "tt0468569")])
+        #expect(movies.first?.progress == 35.0)
+        let eps = try await c.partwayEpisodes()
+        #expect(eps.map(\.media) == [.episode(showTmdb: 95396, showImdb: "tt11280740", season: 2, episode: 7)])   // under 1% dropped
+        #expect(eps.first?.showOrMovieTmdb == 95396 && eps.first?.kind == .show)
+    }
+
+    @Test func nextEpisodesFromRecentShows() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/sync/watched/shows"), json: #"[{"last_watched_at":"2026-11-01T00:00:00.000Z","show":{"ids":{"tmdb":1,"imdb":"tt1"}}},{"last_watched_at":"2026-11-07T00:00:00.000Z","show":{"ids":{"tmdb":2,"imdb":"tt2"}}}]"#)
+        mock.on(MockHTTPClient.path("/shows/tt2/progress"), json: #"{"seasons":[],"next_episode":{"season":3,"number":1}}"#)
+        mock.on(MockHTTPClient.path("/shows/tt1/progress"), json: #"{"seasons":[],"next_episode":null}"#)
+        let next = try await client(mock).nextEpisodes()
+        #expect(next.map(\.media) == [.episode(showTmdb: 2, showImdb: "tt2", season: 3, episode: 1)])
+        #expect(next.first?.progress == nil)
+    }
+
+    @Test func recommendationsAndWatchedIDs() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/recommendations/movies"), json: #"[{"title":"A","ids":{"tmdb":11}},{"title":"B","ids":{"tmdb":12}}]"#)
+        mock.on(MockHTTPClient.path("/sync/watched/movies"), json: #"[{"movie":{"ids":{"tmdb":155}}}]"#)
+        let c = client(mock)
+        #expect(try await c.recommendations(.movie) == [11, 12])
+        #expect(try await c.watchedIDs(.movie) == [155])
+    }
+}
+
+struct MarkWatchedTests {
+    @Test func markWatchedClearsPausedSpot() async throws {
+        let mock = MockHTTPClient()
+        mock.on(MockHTTPClient.path("/sync/history", method: "POST"), status: 201, json: "{}")
+        mock.on(MockHTTPClient.path("/sync/playback/movies"), json: try fixtureString("trakt-playback-movies.json"))
+        mock.on(MockHTTPClient.path("/sync/playback/21", method: "DELETE"), status: 204, json: "")
+        let c = TraktClientTests().signedIn(mock).0
+        try await c.markWatched(.movie(tmdb: 155, imdb: "tt0468569"))
+        #expect(mock.requests.contains { $0.httpMethod == "DELETE" && $0.url!.path() == "/sync/playback/21" })
+    }
+}

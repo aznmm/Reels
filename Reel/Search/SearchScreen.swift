@@ -44,6 +44,6 @@ struct SearchScreen: View {
                 if !Task.isCancelled { message = "Search isn't working right now." }
             }
         }
-        .fullScreenCover(item: $playing, onDismiss: { env.progressVersion += 1 }) { PlayFlowView(request: $0) }
+        .fullScreenCover(item: $playing, onDismiss: { env.playbackEnded() }) { PlayFlowView(request: $0) }
     }
 }

@@ -109,7 +109,22 @@ public actor TraktClient: TraktScrobbling {
     public func markWatched(_ media: MediaRef) async throws {
         let r = try await send("POST", "/sync/history", body: historyBody(media))
         guard r.isSuccess else { throw TraktError.http(r.status) }
+        // Adding to history leaves the paused spot behind, which would keep the title in Continue Watching.
         invalidatePlayback()
+        let kind = if case .movie = media { "movies" } else { "episodes" }
+        for item in (try? await playback(kind)) ?? [] where matches(item, media) {
+            if let id = item["id"] as? Int { _ = try? await send("DELETE", "/sync/playback/\(id)") }
+        }
+        invalidatePlayback()
+    }
+
+    func matches(_ item: [String: Any], _ media: MediaRef) -> Bool {
+        switch media {
+        case let .movie(tmdb, _): return ids(item["movie"])?["tmdb"] as? Int == tmdb
+        case let .episode(show, _, s, e):
+            let ep = item["episode"] as? [String: Any]
+            return ids(item["show"])?["tmdb"] as? Int == show && ep?["season"] as? Int == s && ep?["number"] as? Int == e
+        }
     }
 
     public func isOnWatchlist(_ kind: MediaKind, tmdb: Int) async throws -> Bool {
@@ -137,15 +152,56 @@ public actor TraktClient: TraktScrobbling {
         if action != .start { invalidatePlayback() }
     }
 
-    /// Shows watched recently: (tmdb, imdb, lastWatched), newest first, for Continue Watching TV's next episodes (L4).
-    public func recentlyWatchedShows(limit: Int = 10) async throws -> [(tmdb: Int, imdb: String, at: Date)] {
+    static func date(_ s: Any?) -> Date {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let rows = try await getArray("/sync/watched/shows?extended=noseasons").compactMap { row -> (Int, String, Date)? in
+        return (s as? String).flatMap { f.date(from: $0) } ?? .distantPast
+    }
+
+    /// Shows watched recently, newest first, for Continue Watching TV's next episodes (L4).
+    public func recentlyWatchedShows(limit: Int = 10) async throws -> [(tmdb: Int, imdb: String, at: Date)] {
+        let rows = try await getArray("/sync/watched/shows?extended=noseasons").compactMap { row -> (tmdb: Int, imdb: String, at: Date)? in
             guard let ids = ids(row["show"]), let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String else { return nil }
-            let at = (row["last_watched_at"] as? String).flatMap { f.date(from: $0) } ?? .distantPast
-            return (tmdb, imdb, at)
+            return (tmdb, imdb, Self.date(row["last_watched_at"]))
         }
-        return Array(rows.sorted { $0.2 > $1.2 }.prefix(limit)).map { (tmdb: $0.0, imdb: $0.1, at: $0.2) }
+        return Array(rows.sorted { $0.at > $1.at }.prefix(limit))
+    }
+
+    /// Continue Watching Movies: movies paused partway (1% or more), newest first.
+    public func continueMovies() async throws -> [ContinueEntry] {
+        try await playback("movies").compactMap { row -> ContinueEntry? in
+            guard let p = row["progress"] as? Double, p >= 1, let ids = ids(row["movie"]),
+                  let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String else { return nil }
+            return ContinueEntry(showOrMovieTmdb: tmdb, kind: .movie, media: .movie(tmdb: tmdb, imdb: imdb), progress: p, pausedAt: Self.date(row["paused_at"]))
+        }.sorted { $0.pausedAt > $1.pausedAt }
+    }
+
+    /// Episodes paused partway (1% or more).
+    public func partwayEpisodes() async throws -> [ContinueEntry] {
+        try await playback("episodes").compactMap { row -> ContinueEntry? in
+            guard let p = row["progress"] as? Double, p >= 1, let ids = ids(row["show"]),
+                  let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String,
+                  let ep = row["episode"] as? [String: Any], let s = ep["season"] as? Int, let e = ep["number"] as? Int else { return nil }
+            return ContinueEntry(showOrMovieTmdb: tmdb, kind: .show, media: .episode(showTmdb: tmdb, showImdb: imdb, season: s, episode: e), progress: p, pausedAt: Self.date(row["paused_at"]))
+        }
+    }
+
+    /// The next unwatched episode of each recently watched show, newest first.
+    public func nextEpisodes(limit: Int = 10) async throws -> [ContinueEntry] {
+        let shows = try await recentlyWatchedShows(limit: limit)
+        var out: [ContinueEntry] = []
+        for show in shows {
+            guard let next = try? await showProgress(imdbID: show.imdb).next else { continue }
+            out.append(ContinueEntry(showOrMovieTmdb: show.tmdb, kind: .show,
+                                     media: .episode(showTmdb: show.tmdb, showImdb: show.imdb, season: next.season, episode: next.episode),
+                                     progress: nil, pausedAt: show.at))
+        }
+        return out
+    }
+
+    /// Every watched movie or show (TMDb ids), to keep them out of Recommended.
+    public func watchedIDs(_ kind: MediaKind) async throws -> [Int] {
+        let key = kind == .movie ? "movie" : "show"
+        return try await getArray("/sync/watched/\(kind == .movie ? "movies" : "shows?extended=noseasons")").compactMap { ids($0[key])?["tmdb"] as? Int }
     }
 
     /// Trakt's personal recommendations (L5), as TMDb ids.
