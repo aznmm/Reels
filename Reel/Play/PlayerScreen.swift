@@ -26,8 +26,12 @@ struct PlayerScreen: View {
                 .disabled(showPanel)
                 .onMoveCommand(perform: move)
                 .onPlayPauseCommand(perform: togglePlay)
-                .onExitCommand(perform: onExit)
-            if showBar || scrubTarget != nil {
+                .onExitCommand(perform: backPressed)
+            if engine.status == .paused && !showPanel {
+                Image(systemName: "pause.fill").font(.system(size: 90)).foregroundStyle(.white.opacity(0.9))
+                    .padding(50).background(.black.opacity(0.35), in: Circle()).transition(.opacity)
+            }
+            if showBar || scrubTarget != nil || (engine.status == .paused && !showPanel) {
                 TransportBar(engine: engine, title: title, scrubTarget: scrubTarget)
                     .frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
             }
@@ -51,7 +55,11 @@ struct PlayerScreen: View {
         .animation(.easeInOut(duration: 0.25), value: controller.skipPrompt)
         .animation(.easeInOut(duration: 0.25), value: showBar)
         .onAppear { surfaceFocused = true }
-        .onChange(of: engine.status) { _, _ in controller.engineStatusChanged() }
+        .onChange(of: engine.status) { _, status in
+            controller.engineStatusChanged()
+            // Don't leave a black screen when the file ends (stage 4 adds Play Next for episodes).
+            if status == .ended { Task { try? await Task.sleep(for: .seconds(1.5)); onExit() } }
+        }
     }
 
     private func selectPressed() {
@@ -61,6 +69,8 @@ struct PlayerScreen: View {
             keepBarVisible()
         } else if controller.skipPrompt != nil {
             Task { await controller.skip() }
+        } else if engine.status == .paused {
+            togglePlay()                       // like Apple's player: a click resumes a paused video
         } else {
             showBar.toggle()
             if showBar { keepBarVisible() }
@@ -75,11 +85,19 @@ struct PlayerScreen: View {
             Task { await engine.seek(to: max(0, engine.currentTime + delta)) }
             keepBarVisible()
         case .down:
+            surfaceFocused = false               // hand focus to the panel
             withAnimation { showPanel = true; showBar = false }
         case .up:
             showBar = false; scrubTarget = nil
         @unknown default: break
         }
+    }
+
+    /// Back hides the bar or cancels a scrub first, so one press never quits a movie by accident.
+    private func backPressed() {
+        if scrubTarget != nil { scrubTarget = nil; return }
+        if showBar && engine.status == .playing { showBar = false; return }
+        onExit()
     }
 
     private func togglePlay() {
@@ -118,7 +136,7 @@ private struct TransportBar: View {
             HStack {
                 Text(title).font(.headline)
                 Spacer()
-                Label(engine.selectedSubtitleID == nil ? "Subtitles Off" : "Subtitles On",
+                Label(engine.subtitleTracks.isEmpty ? "No Subtitles" : engine.selectedSubtitleID == nil ? "Subtitles Off" : "Subtitles On",
                       systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
                     .font(.caption)
                 Text("▼ Subtitles & Audio").font(.caption).foregroundStyle(.secondary)
@@ -157,7 +175,7 @@ private struct SkipCard: View {
         }
         .padding(.horizontal, 36).padding(.vertical, 22)
         .background(.thinMaterial, in: .rect(cornerRadius: 16))
-        .overlay(alignment: .bottom) { Text("Click to skip").font(.caption2).foregroundStyle(.secondary).offset(y: 30) }
+        .overlay(alignment: .bottom) { Text("Press to skip").font(.caption2).foregroundStyle(.secondary).offset(y: 30) }
     }
 }
 
@@ -165,18 +183,24 @@ private struct SkipCard: View {
 private struct InfoPanel: View {
     let engine: any PlayerEngine
     let close: () -> Void
-    @FocusState private var toggleFocused: Bool
+    @FocusState private var toggleFocused: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
-            Button(action: toggleSubtitles) {
-                Label(engine.selectedSubtitleID == nil ? "Turn Subtitles On" : "Turn Subtitles Off",
-                      systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
+            if engine.subtitleTracks.isEmpty {
+                Label("This file has no subtitles", systemImage: "captions.bubble").foregroundStyle(.secondary)
+            } else {
+                Button(action: toggleSubtitles) {
+                    Label(engine.selectedSubtitleID == nil ? "Turn Subtitles On" : "Turn Subtitles Off",
+                          systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
+                }
+                .focused($toggleFocused, equals: true)
             }
-            .focused($toggleFocused)
             HStack(alignment: .top, spacing: 80) {
                 column("Subtitles") {
+                    // With no toggle button (no subtitles), focus starts here so Back and the remote still work.
                     row("Off", engine.selectedSubtitleID == nil) { engine.selectSubtitle(id: nil) }
+                        .focused($toggleFocused, equals: engine.subtitleTracks.isEmpty)
                     ForEach(engine.subtitleTracks) { t in row(t.title, engine.selectedSubtitleID == t.id) { engine.selectSubtitle(id: t.id) } }
                 }
                 column("Audio") {
@@ -188,6 +212,7 @@ private struct InfoPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.ultraThinMaterial)
         .onAppear { toggleFocused = true }
+        .defaultFocus($toggleFocused, true)
         .onExitCommand(perform: close)
     }
 

@@ -61,7 +61,12 @@ struct PlayFlowView: View {
 
     private func start() async {
         await controller?.exit()
-        if !env.rdSignedIn { preflight = .debridNeedsAttention("signed out"); return }
+        #if DEBUG
+        let testResolver: (any PlayResolving)? = TestStream.url.map { FixedResolver(url: $0) }
+        #else
+        let testResolver: (any PlayResolving)? = nil
+        #endif
+        if testResolver == nil && !env.rdSignedIn { preflight = .debridNeedsAttention("signed out"); return }
         preflight = nil
         await Task.yield()                     // let the loading screen draw before the engine spins up
         let made = Date()
@@ -69,7 +74,7 @@ struct PlayFlowView: View {
         if engine == nil { env.log.info("engine ready in \(String(format: "%.2f", Date().timeIntervalSince(made))) s") }
         engine = e
         let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
-                                   resolver: env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
+                                   resolver: testResolver ?? env.resolver, engine: e, reporter: env.reporter, segments: env.segments, log: env.log)
         controller = c
         env.log.info("Play pressed: \(request.title) (\(request.media.logName)) resume=\(request.resumeProgress.map { String(format: "%.1f%%", $0) } ?? "no")")
         await c.start()

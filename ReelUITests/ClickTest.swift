@@ -108,4 +108,25 @@ final class ClickTest: XCTestCase {
         press(.down); press(.select); step("trakt-signin", wait: 4)
         press(.menu); step("trakt-back", wait: 2)
     }
+
+    func testPlayer() {
+        // 52 s 1080p sample. Intro for The Office S2 E1 is marked 0–31 s, so Skip Intro shows at once.
+        app.launchArguments = ["-ReelStartTab", "tv", "-ReelAutoPlay", "office",
+                               "-ReelTestStream", "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"]
+        app.launch()
+        prefix = "player"
+        step("start", wait: 9)                       // Skip Intro card expected bottom-right
+        press(.select); step("select-skip", wait: 1.5) // skips to 0:31
+        press(.playPause); step("paused", wait: 1.5) // pause glyph + bar stay up
+        press(.right); step("right+10", wait: 1)
+        press(.left, 2); step("left-20", wait: 1)
+        press(.down); step("info-panel", wait: 1.5)  // subtitles + audio, focus inside the panel
+        press(.right); step("panel-right", wait: 1)
+        press(.menu); step("panel-closed", wait: 1.5)
+        press(.select); step("select-resumes", wait: 1)
+        press(.right); step("right-while-playing", wait: 1)
+        press(.menu); step("back-hides-bar", wait: 1)  // must NOT quit the video
+        step("ended", wait: 24)                      // player should close itself at the end
+        press(.menu); step("menu1", wait: 2)
+    }
 }
