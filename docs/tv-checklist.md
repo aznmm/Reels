@@ -2,10 +2,17 @@
 
 Everything here needs the real TV and remote. Claude watches the log with `scripts/pull-log.sh` and fixes anything that fails.
 
+**Checked by Claude on the TV, 2026-11-09** (screenshots via `xcrun devicectl device capture screenshot`, auto-play via Debug launch args `-ReelAutoPlay office [-ReelAutoPlayAt N] -ReelNoScrobble YES`):
+both sign-ins, Home rows, real Real-Debrid playback (11 s to find a file, ~16 s to picture), Skip Intro card at 0–31 s,
+resume at 30/90/94% landing on the exact spot, Play Next card at the credits (1228 s) with a 10 s countdown into S2 E2,
+Real-Debrid torrents deleted after each play. Fixed on the way: Trakt removed `scrobble/pause` (now sent as stop),
+a stuck player load now times out and retries, Play right after launch no longer says "signed out".
+Still needs the remote: the button presses below, and one real watch to confirm Trakt saves the spot (log line `trakt scrobble pause … → HTTP 201`).
+
 ## 1. Sign in (5 min)
-- [ ] Settings → Trakt → Sign In; enter the code at trakt.tv/activate. Settings shows your Trakt username. If Trakt refuses (the "Screeen" app has no client secret), check the app's Settings tab on trakt.tv for a secret option.
-- [ ] Real-Debrid row shows `azanm6` and the premium date.
-- [ ] Home now has Continue Watching, Recommended and My List rows.
+- [x] Settings → Trakt → Sign In; enter the code at trakt.tv/activate. Settings shows your Trakt username. If Trakt refuses (the "Screeen" app has no client secret), check the app's Settings tab on trakt.tv for a secret option.
+- [x] Real-Debrid row shows `azanm6` and the premium date.
+- [x] Home now has Continue Watching, Recommended and My List rows.
 
 ## 2. A movie (10 min)
 - [ ] Search "dark knight" → Play. Video starts in under 15 s.
@@ -16,8 +23,8 @@ Everything here needs the real TV and remote. Claude watches the log with `scrip
 - [ ] Play, then Back during "Finding the best file…": nothing plays (log: `resolve cancelled`, `deleted`).
 
 ## 3. An episode (10 min)
-- [ ] The Office (US) → S2 E1 → Play. **Skip Intro** card bottom-right in the first 30 s; pressing it jumps past the intro.
-- [ ] Jump near the end (~20:30). **Play Next** card appears with a countdown; it plays S2 E2. Back on the card keeps watching instead.
+- [x] (card shows; pressing it still to check) The Office (US) → S2 E1 → Play. **Skip Intro** card bottom-right in the first 30 s; pressing it jumps past the intro.
+- [x] (auto-advance checked; Back on the card still to check) Jump near the end (~20:30). **Play Next** card appears with a countdown; it plays S2 E2. Back on the card keeps watching instead.
 - [ ] Continue Watching TV on Home shows the show with "S2 E2 · … left".
 
 ## 4. Menus and lists (5 min)
