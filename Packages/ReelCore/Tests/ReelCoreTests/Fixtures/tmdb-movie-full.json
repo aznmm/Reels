@@ -1,0 +1,10 @@
+{"id":1368337,"title":"The Odyssey","release_date":"2026-07-17","poster_path":"/p.jpg","backdrop_path":"/b.jpg","overview":"Odysseus...",
+ "imdb_id":"tt33764258","runtime":173,"vote_average":8.0,"genres":[{"name":"Adventure"},{"name":"Action"}],"status":"Released",
+ "original_language":"en","production_companies":[{"name":"Syncopy"},{"name":"Universal Pictures"},{"name":"Third Co"}],
+ "production_countries":[{"iso_3166_1":"GB"},{"iso_3166_1":"US"}],
+ "credits":{"cast":[{"id":1,"name":"Matt Damon","character":"Odysseus","profile_path":"/md.jpg"},{"id":2,"name":"Tom Holland","character":"Telemachus","profile_path":null}],
+            "crew":[{"id":9,"name":"Christopher Nolan","job":"Director","profile_path":"/cn.jpg"},{"id":9,"name":"Christopher Nolan","job":"Writer","profile_path":"/cn.jpg"},{"id":8,"name":"Someone","job":"Editor"}]},
+ "release_dates":{"results":[{"iso_3166_1":"FR","release_dates":[{"certification":"12","type":3}]},{"iso_3166_1":"US","release_dates":[{"certification":"","type":1},{"certification":"PG-13","type":3}]}]},
+ "images":{"logos":[{"file_path":"/fr.png","iso_639_1":"fr","vote_average":9},{"file_path":"/en.svg","iso_639_1":"en","vote_average":8},{"file_path":"/en.png","iso_639_1":"en","vote_average":5}]},
+ "recommendations":{"results":[{"id":27205,"media_type":"movie","title":"Inception","poster_path":"/i.jpg","release_date":"2010-07-15"},{"id":1368337,"media_type":"movie","title":"The Odyssey","poster_path":"/p.jpg"},{"id":5,"media_type":"movie","title":"No Poster","poster_path":null}]},
+ "similar":{"results":[{"id":27205,"title":"Inception","poster_path":"/i.jpg"},{"id":157336,"title":"Interstellar","poster_path":"/s.jpg","release_date":"2014-11-05"}]}}

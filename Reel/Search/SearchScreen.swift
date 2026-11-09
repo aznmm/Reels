@@ -29,7 +29,7 @@ struct SearchScreen: View {
                 .padding(.horizontal, 60)
             }
             .searchable(text: $query, prompt: "Movies and shows")
-            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { env.playing = $0 }) }
+            .titleDestinations($path, play: { env.playing = $0 })
         }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)

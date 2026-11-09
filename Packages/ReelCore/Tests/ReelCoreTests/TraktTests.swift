@@ -217,6 +217,15 @@ struct TraktRowsTests {
         #expect(eps.first?.showOrMovieTmdb == 95396 && eps.first?.kind == .show)
     }
 
+    @Test func aMovieSavedTwiceIsOneCard() async throws {   // on the TV: a blank gap in Continue Watching Movies
+        let mock = MockHTTPClient()
+        let row = { (p: Double, at: String, tmdb: Int) in #"{"progress":\#(p),"paused_at":"\#(at)","type":"movie","movie":{"ids":{"tmdb":\#(tmdb),"imdb":"tt\#(tmdb)"}}}"# }
+        mock.on(MockHTTPClient.path("/sync/playback/movies"), json: "[\(row(20, "2026-11-01T00:00:00.000Z", 7)),\(row(60, "2026-11-08T00:00:00.000Z", 7)),\(row(30, "2026-11-05T00:00:00.000Z", 8))]")
+        let movies = try await client(mock).continueMovies()
+        #expect(movies.map(\.id) == ["m7", "m8"])
+        #expect(movies.first?.progress == 60)   // the latest spot wins (Kodi and Reel each saved one)
+    }
+
     @Test func nextEpisodesFromRecentShows() async throws {
         let mock = MockHTTPClient()
         mock.on(MockHTTPClient.path("/sync/watched/shows"), json: #"[{"last_watched_at":"2026-11-01T00:00:00.000Z","show":{"ids":{"tmdb":1,"imdb":"tt1"}}},{"last_watched_at":"2026-11-07T00:00:00.000Z","show":{"ids":{"tmdb":2,"imdb":"tt2"}}}]"#)

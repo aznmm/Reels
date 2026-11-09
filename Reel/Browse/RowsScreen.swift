@@ -32,7 +32,7 @@ struct RowsScreen: View {
                 .padding(.bottom, 80)
             }
             .scrollClipDisabled()
-            .navigationDestination(for: CatalogItem.self) { TitleScreen(item: $0, play: { env.playing = $0 }) }
+            .titleDestinations($path, play: { env.playing = $0 })
         }
         .task { await loadAll() }
         .onChange(of: env.traktSignedIn) { Task { await load(rows.filter(\.isPersonal)) } }

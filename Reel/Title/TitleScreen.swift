@@ -5,10 +5,17 @@ struct TitleScreen: View {
     @Environment(AppEnvironment.self) private var env
     let item: CatalogItem
     let play: (PlayRequest) -> Void
+    let open: (CatalogItem) -> Void
+    let openPerson: (Person) -> Void
     @State private var movie: MovieDetails?
     @State private var show: ShowDetails?
     @State private var primary: PlayRequest?
     @State private var loading = true
+    /// Set once the first load is done: the rows below appear together with Play, so Play gets the focus, not a poster.
+    @State private var ready = false
+    @FocusState private var playFocused: Bool
+    /// Scrolled past the top: the backdrop dims so the episodes and rows below stay easy to read.
+    @State private var scrolled = false
     @State private var season = 1
     @State private var episodes: [Episode] = []
     @State private var watched: ShowWatchedProgress?
@@ -19,14 +26,22 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 30) {
                 header
                 buttons
-                if let show { seasons(show); EpisodeList(episodes: episodes, watched: watched, progress: episodeProgress, play: playEpisode) }
+                if ready, let show { seasons(show); EpisodeList(episodes: episodes, watched: watched, progress: episodeProgress, play: playEpisode) }
+                if ready, let extras {
+                    if !extras.related.isEmpty { RelatedRow(items: extras.related, open: open, play: play).padding(.top, 30) }
+                    if !people.isEmpty { PeopleRow(people: people, open: openPerson) }
+                    if !extras.info.isEmpty { InfoSection(lines: extras.info).padding(.top, 20) }
+                }
             }
             .padding(.horizontal, 80).padding(.top, 380).padding(.bottom, 80)
         }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 250 } action: { _, now in scrolled = now }
         .background(alignment: .top) {
             RemoteImage(path: item.backdropPath, size: .backdrop)
                 .frame(height: 1080).clipped()
                 .overlay(LinearGradient(colors: [.clear, .black.opacity(0.6), .black], startPoint: .top, endPoint: .bottom))
+                .overlay(Color.black.opacity(scrolled ? 0.6 : 0))
+                .animation(.easeInOut(duration: 0.3), value: scrolled)
                 .ignoresSafeArea()
         }
         .background(Color.black.ignoresSafeArea())
@@ -36,10 +51,26 @@ struct TitleScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(item.title).font(.system(size: 64, weight: .bold))
-            Text(meta).foregroundStyle(.secondary)
+            if let logo = extras?.logoPath {
+                LogoImage(path: logo, title: item.title)
+            } else {
+                TitleText(title: item.title).opacity(loading && extras == nil ? 0 : 1)
+            }
+            HStack(spacing: 16) {
+                Text(meta).foregroundStyle(.secondary)
+                if let rated = extras?.certification { RatingBadge(text: rated) }
+            }
             Text(item.overview).lineLimit(4).frame(maxWidth: 1300, alignment: .leading)
         }
+    }
+
+    private var extras: TitleExtras? { movie?.extras ?? show?.extras }
+
+    /// Cast first, then directors / creators who aren't already in the cast.
+    private var people: [Person] {
+        guard let extras else { return [] }
+        let castIDs = Set(extras.cast.map(\.id))
+        return extras.cast + extras.crew.filter { !castIDs.contains($0.id) }
     }
 
     private var meta: String {
@@ -57,6 +88,7 @@ struct TitleScreen: View {
         HStack(spacing: 30) {
             if let primary {
                 Button { play(primary) } label: { Label(primary.buttonTitle, systemImage: "play.fill") }
+                    .focused($playFocused)
                 if primary.showsPlayFromStart {
                     Button { Task { if let r = await env.playRequest(for: item, fromStart: true) { play(r) } } } label: {
                         Label("Play from start", systemImage: "backward.end.fill")
@@ -81,6 +113,8 @@ struct TitleScreen: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusSection()   // Up from any poster or cast photo lands on Play, even when it's far to the right
     }
 
     private func seasons(_ show: ShowDetails) -> some View {
@@ -111,6 +145,11 @@ struct TitleScreen: View {
             await loadSeason()
         }
         primary = await env.playRequest(for: item)
+        if !ready {
+            ready = true
+            try? await Task.sleep(for: .milliseconds(50))
+            if primary != nil { playFocused = true }
+        }
     }
 
     private func loadSeason() async {

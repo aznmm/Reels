@@ -1,0 +1,7 @@
+{"id":302074,"name":"R.J. Decker","first_air_date":"2025-03-01","last_air_date":"2026-11-01","poster_path":"/p.jpg","backdrop_path":"/b.jpg","overview":"...",
+ "vote_average":7.1,"genres":[{"name":"Crime"}],"status":"Returning Series","number_of_seasons":2,"number_of_episodes":20,"original_language":"en",
+ "origin_country":["US"],"networks":[{"name":"ABC"}],"created_by":[{"id":4,"name":"Haley Harris","profile_path":"/hh.jpg"}],
+ "seasons":[{"season_number":1,"episode_count":10,"name":"Season 1"},{"season_number":2,"episode_count":10,"name":"Season 2"}],"external_ids":{"imdb_id":"tt37063558"},
+ "content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-14"}]},
+ "credits":{"cast":[{"id":1,"name":"Scott Speedman","character":"R.J. Decker","profile_path":"/ss.jpg"}],"crew":[]},
+ "images":{"logos":[]},"recommendations":{"results":[{"id":1396,"name":"Breaking Bad","poster_path":"/bb.jpg","first_air_date":"2008-01-20"}]},"similar":{"results":[]}}

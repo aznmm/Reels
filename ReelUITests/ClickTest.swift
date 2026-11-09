@@ -76,6 +76,30 @@ final class ClickTest: XCTestCase {
         for i in 1...6 { press(.down); step("hub-down\(i)", shot: i % 3 == 0) }
     }
 
+    /// Apple TV-style title page: More Like This, Cast & Crew (opens a person page), Information.
+    func testTitleExtras() {
+        launch("movies")
+        press(.down, 2); step("row1")
+        press(.select); step("title", wait: 4)
+        press(.down); step("related")
+        press(.right, 2); step("related-right2")
+        press(.down); step("cast")
+        press(.right); step("cast-right")
+        press(.down); step("info")
+        press(.down); step("below-info")
+        press(.up); step("info-up")
+        press(.select); step("person", wait: 4)
+        press(.down); step("person-poster")
+        press(.select); step("person-title", wait: 4)
+        press(.menu); step("back-to-person", wait: 2)
+        press(.menu); step("back-to-title", wait: 2)
+        press(.up, 6); step("title-top")
+        press(.down); step("related-again")
+        press(.select); step("related-title", wait: 4)
+        press(.menu); step("related-back", wait: 2)
+        press(.menu); step("title-back", wait: 2)
+    }
+
     func testShowTitle() {
         launch("tv")
         press(.down, 2); step("row1")

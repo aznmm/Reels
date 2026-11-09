@@ -177,7 +177,7 @@ public actor TraktClient: TraktScrobbling {
             guard let p = row["progress"] as? Double, p >= 1, let ids = ids(row["movie"]),
                   let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String else { return nil }
             return ContinueEntry(showOrMovieTmdb: tmdb, kind: .movie, media: .movie(tmdb: tmdb, imdb: imdb), progress: p, pausedAt: Self.date(row["paused_at"]))
-        }.sorted { $0.pausedAt > $1.pausedAt }
+        }.latestPerTitle()
     }
 
     /// Episodes paused partway (1% or more).
@@ -187,7 +187,7 @@ public actor TraktClient: TraktScrobbling {
                   let tmdb = ids["tmdb"] as? Int, let imdb = ids["imdb"] as? String,
                   let ep = row["episode"] as? [String: Any], let s = ep["season"] as? Int, let e = ep["number"] as? Int else { return nil }
             return ContinueEntry(showOrMovieTmdb: tmdb, kind: .show, media: .episode(showTmdb: tmdb, showImdb: imdb, season: s, episode: e), progress: p, pausedAt: Self.date(row["paused_at"]))
-        }
+        }.latestPerTitle()
     }
 
     /// The next unwatched episode of each recently watched show, newest first.
@@ -240,3 +240,12 @@ public actor TraktClient: TraktScrobbling {
     }
 }
 
+
+extension Array where Element == ContinueEntry {
+    /// Newest first, one entry per movie or episode: Kodi and Reel can each have a saved spot for the same title,
+    /// and two cards with one id leave a blank gap in the row.
+    func latestPerTitle() -> [ContinueEntry] {
+        var seen = Set<String>()
+        return sorted { $0.pausedAt > $1.pausedAt }.filter { seen.insert($0.id).inserted }
+    }
+}
