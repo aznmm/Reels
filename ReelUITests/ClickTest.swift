@@ -174,7 +174,9 @@ final class ClickTest: XCTestCase {
         app.launchArguments = args
         app.launch()
         prefix = "playnext"
-        step("card", wait: 7)
+        step("card", wait: 4)                                   // Watch Credits | Next Episode, focus on Next Episode
+        press(.left); step("watch-credits-focus", wait: 0.6)
+        press(.right); step("next-episode-focus", wait: 0.6)    // (the 10 s countdown is running)
         press(.menu); step("back-dismisses-card", wait: 1.5)   // still playing, card gone
         press(.menu); step("back-exits", wait: 2)
         app.terminate()

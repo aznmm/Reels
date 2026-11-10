@@ -99,7 +99,8 @@ extension AppEnvironment {
     /// show with unseen episodes, kept when it aired after you last watched the show (see ContinueWatching.isNew).
     /// Answers are cached per show until you watch it again or more episodes air, so only the first load asks Trakt.
     func newEpisodes(skipping: Set<Int>) async -> [ContinueEntry] {
-        guard let shows = try? await trakt.watchedShows() else { return [] }
+        let shows: [WatchedShow]
+        do { shows = try await trakt.watchedShows() } catch { log.error("new episodes: Trakt watched shows failed: \(error)"); return [] }
         let hidden = (try? await trakt.hiddenShows()) ?? []
         let candidates = ContinueWatching.newEpisodeCandidates(shows, hidden: hidden, skipping: skipping)
         var found: [ContinueEntry] = []
@@ -110,7 +111,7 @@ extension AppEnvironment {
                 for await entry in group { if let entry { found.append(entry) } }
             }
         }
-        if !found.isEmpty { log.info("new episodes for Continue Watching: \(found.count) of \(candidates.count) shows checked") }
+        log.info("new episodes for Continue Watching: \(found.count) found; \(shows.count) watched shows, \(candidates.count) with unseen episodes")
         return found
     }
 

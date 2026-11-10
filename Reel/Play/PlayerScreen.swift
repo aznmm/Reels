@@ -23,7 +23,7 @@ struct PlayerScreen: View {
 
     enum Mode { case hidden, controls, more, subtitles }
     enum MoreTab: Hashable { case episodes, info }
-    enum Control: Hashable { case bar, back10, playPause, forward10, subtitles, skip, playNext, tab(MoreTab), episode(Int) }
+    enum Control: Hashable { case bar, back10, playPause, forward10, subtitles, skip, playNext, watchCredits, tab(MoreTab), episode(Int) }
 
     @State private var mode: Mode = .hidden
     @State private var tab: MoreTab = .info
@@ -45,7 +45,7 @@ struct PlayerScreen: View {
             Button(action: surfaceClicked) { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($surfaceFocused)
-                .disabled(mode != .hidden)
+                .disabled(mode != .hidden || showingPlayNext)
                 .onMoveCommand(perform: surfaceMoved)
                 .accessibilityLabel("Video")
             if engine.status == .paused && mode == .hidden {
@@ -80,6 +80,10 @@ struct PlayerScreen: View {
         .onAppear { surfaceFocused = true }
         .task { more = await PlayerMoreContent.load(request, env: env) }
         .onChange(of: focus) { _, f in focusChanged(f) }
+        .onChange(of: showingPlayNext) { _, on in
+            guard mode == .hidden else { return }
+            Task { try? await Task.sleep(for: .milliseconds(80)); if on { focus = .playNext } else { surfaceFocused = true } }
+        }
         .onChange(of: controller.skipPrompt) { _, p in
             if let p { controller.log.info("\(p.label) card up at \(Int(engine.currentTime)) s") }
         }
@@ -105,31 +109,36 @@ struct PlayerScreen: View {
         .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
     }
 
+    /// Apple TV-style: title top-left, a thin progress line, small glass buttons. Transport centred, Subtitles right.
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(more.heading.isEmpty ? request.title : more.heading).font(.title3.bold()).lineLimit(1)
-                if !more.subheading.isEmpty { Text(more.subheading).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(more.heading.isEmpty ? request.title : more.heading).font(.headline).lineLimit(1)
+                if !more.subheading.isEmpty { Text(more.subheading).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
             }
             Button(action: barClicked) { ProgressControl(engine: engine, scrubTarget: scrubTarget, focused: focus == .bar) }
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($focus, equals: .bar)
                 .onMoveCommand { d in if (d == .left || d == .right) && scrubTarget == nil { seek(d == .left ? -10 : 10) } }
                 .accessibilityLabel("Progress")
-            HStack(spacing: 30) {
-                round("gobackward.10", "Back 10 seconds", .back10) { seek(-10) }
-                round(engine.status == .paused ? "play.fill" : "pause.fill", engine.status == .paused ? "Play" : "Pause", .playPause) { togglePlay() }
-                round("goforward.10", "Forward 10 seconds", .forward10) { seek(10) }
-                Spacer()
-                Button(action: openSubtitles) {
-                    Label(engine.subtitleTracks.isEmpty ? "Audio" : engine.selectedSubtitleID == nil ? "Subtitles Off" : "Subtitles On",
-                          systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
+            ZStack {
+                HStack(spacing: 26) {
+                    round("gobackward.10", "Back 10 seconds", .back10, size: 58) { seek(-10) }
+                    round(engine.status == .paused ? "play.fill" : "pause.fill", engine.status == .paused ? "Play" : "Pause", .playPause, size: 70) { togglePlay() }
+                    round("goforward.10", "Forward 10 seconds", .forward10, size: 58) { seek(10) }
                 }
-                .buttonStyle(PillStyle(selected: false))
-                .focused($focus, equals: .subtitles)
+                HStack {
+                    Spacer()
+                    Button(action: openSubtitles) {
+                        Label(engine.subtitleTracks.isEmpty ? "Audio" : engine.selectedSubtitleID == nil ? "Subtitles Off" : "Subtitles On",
+                              systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
+                    }
+                    .buttonStyle(PillStyle(selected: false))
+                    .focused($focus, equals: .subtitles)
+                }
             }
             .focusSection()
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 if more.show != nil { tabButton("Episodes", .episodes) }
                 tabButton("Info", .info)
             }
@@ -142,46 +151,70 @@ struct PlayerScreen: View {
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, 90).padding(.top, 80).padding(.bottom, 40)
+        .padding(.horizontal, 90).padding(.top, 70).padding(.bottom, 36)
         .background(LinearGradient(colors: mode == .more ? [.black.opacity(0.3), .black.opacity(0.85), .black.opacity(0.95)]
-                                                         : [.clear, .black.opacity(0.7), .black.opacity(0.92)],
+                                                         : [.clear, .black.opacity(0.55), .black.opacity(0.85)],
                                    startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
-    /// Skip Intro / Recap and Up Next. With nothing else on screen a click on the remote presses them;
-    /// with the controls up they're buttons you can move to.
+    /// Kodi carry-over P4/P5, Netflix-style. Skip Intro / Recap: one button bottom-right; with nothing else on screen a click presses it,
+    /// so it shows white. Up Next at the credits: Watch Credits and Next Episode (filling up as it counts down);
+    /// it takes the focus, Back or Watch Credits keeps watching.
     @ViewBuilder private var cards: some View {
-        let bottom: CGFloat = mode == .controls ? 400 : 90
+        let bottom: CGFloat = mode == .controls ? 300 : 80
         if showingPlayNext, let next {
-            Button(action: onPlayNext) { PlayNextCard(next: next, countdown: countdown) }
-                .buttonStyle(CardFocusStyle())
-                .disabled(mode == .hidden)
-                .focused($focus, equals: .playNext)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 90).padding(.bottom, bottom)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-                .task {
-                    // Default action is Play (Umbrella playnext theme 3): count down, then play the next episode.
-                    controller.log.info("Play Next card at \(Int(engine.currentTime))/\(Int(engine.duration)) s")
-                    var i = 10
-                    while i > 0 {
-                        countdown = i
-                        try? await Task.sleep(for: .seconds(1))
-                        if Task.isCancelled { return }
-                        if engine.status != .paused { i -= 1 }      // paused during the credits: hold the count
-                    }
-                    controller.log.info("Play Next: countdown finished")
-                    onPlayNext()
+            VStack(alignment: .trailing, spacing: 14) {
+                Text(upNextLine(next)).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    .shadow(color: .black.opacity(0.6), radius: 6)
+                HStack(spacing: 18) {
+                    Button("Watch Credits") { dismissPlayNext() }
+                        .buttonStyle(NetflixStyle(armed: false))
+                        .focused($focus, equals: .watchCredits)
+                    Button(action: onPlayNext) { Label("Next Episode", systemImage: "play.fill") }
+                        .buttonStyle(NetflixStyle(armed: false, fill: Double(10 - countdown) / 10))
+                        .focused($focus, equals: .playNext)
                 }
+                .onMoveCommand { d in if d == .up && mode == .hidden { showControls() } }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 90).padding(.bottom, bottom)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+            .task {
+                // Default action is Play (Umbrella playnext theme 3): count down, then play the next episode.
+                controller.log.info("Play Next card at \(Int(engine.currentTime))/\(Int(engine.duration)) s")
+                var i = 10
+                while i > 0 {
+                    countdown = i
+                    try? await Task.sleep(for: .seconds(1))
+                    if Task.isCancelled { return }
+                    if engine.status != .paused { i -= 1 }      // paused during the credits: hold the count
+                }
+                countdown = 0
+                controller.log.info("Play Next: countdown finished")
+                onPlayNext()
+            }
         } else if let prompt = controller.skipPrompt {
-            Button { skip() } label: { SkipCard(label: prompt.label, hint: mode == .hidden) }
-                .buttonStyle(CardFocusStyle())
+            Button { skip() } label: { Label(prompt.label, systemImage: "forward.end.fill") }
+                .buttonStyle(NetflixStyle(armed: mode == .hidden))
                 .disabled(mode == .hidden)
                 .focused($focus, equals: .skip)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 90).padding(.bottom, bottom)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+    }
+
+    private func upNextLine(_ next: PlayRequest) -> String {
+        var parts = ["Up Next"]
+        if case let .episode(_, _, s, e) = next.media { parts.append("S\(s) E\(e)") }
+        if let t = next.subtitle { parts.append(t) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func dismissPlayNext() {
+        controller.log.info("Play Next: watching the credits")
+        playNextDismissed = true
+        if mode == .hidden { Task { try? await Task.sleep(for: .milliseconds(80)); surfaceFocused = true } }
     }
 
     private var episodesRow: some View {
@@ -238,9 +271,9 @@ struct PlayerScreen: View {
         .frame(height: 250, alignment: .top)
     }
 
-    private func round(_ icon: String, _ label: String, _ id: Control, action: @escaping () -> Void) -> some View {
+    private func round(_ icon: String, _ label: String, _ id: Control, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon) }
-            .buttonStyle(RoundStyle())
+            .buttonStyle(RoundStyle(size: size))
             .focused($focus, equals: id)
             .accessibilityLabel(label)
     }
@@ -290,7 +323,7 @@ struct PlayerScreen: View {
         case .more: withAnimation { mode = .controls }; focus = .playPause; keepControlsUp()
         case .controls: if scrubTarget != nil { scrubTarget = nil } else { hideControls() }
         case .hidden:
-            if showingPlayNext { playNextDismissed = true; return }   // keep watching the credits
+            if showingPlayNext { dismissPlayNext(); return }   // keep watching the credits
             onExit()
         }
     }
@@ -355,7 +388,7 @@ struct PlayerScreen: View {
     private func hideControls() {
         hideTask?.cancel(); scrubTarget = nil
         mode = .hidden
-        Task { try? await Task.sleep(for: .milliseconds(80)); surfaceFocused = true }
+        Task { try? await Task.sleep(for: .milliseconds(80)); if showingPlayNext { focus = .playNext } else { surfaceFocused = true } }
     }
 
     /// The controls hide after 6 s without a press while the video plays; Episodes/Info and a paused video stay up.
@@ -423,25 +456,28 @@ struct InvisibleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
-/// −10 / Play-Pause / +10: round, white when focused, like Apple's player.
+/// −10 / Play-Pause / +10: small glass circles, white when focused (Apple TV player).
 private struct RoundStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+    let size: CGFloat
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, size: size) }
     private struct Styled: View {
         @Environment(\.isFocused) private var focused
         let configuration: Configuration
+        let size: CGFloat
         var body: some View {
             configuration.label
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(focused ? .black : .white)
-                .frame(width: 96, height: 96)
-                .background(Circle().fill(focused ? .white : .white.opacity(0.18)))
-                .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.12 : 1)
+                .frame(width: size, height: size)
+                .background { Circle().fill(focused ? AnyShapeStyle(.white) : AnyShapeStyle(.ultraThinMaterial)) }
+                .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.1 : 1)
+                .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 12, y: 6)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
 }
 
-/// Subtitles and the Episodes / Info tabs: a pill, white when focused.
+/// Subtitles and the Episodes / Info tabs: a small glass pill, white when focused.
 private struct PillStyle: ButtonStyle {
     let selected: Bool
     func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, selected: selected) }
@@ -451,26 +487,52 @@ private struct PillStyle: ButtonStyle {
         let selected: Bool
         var body: some View {
             configuration.label
-                .font(.callout.weight(.semibold))
-                .padding(.horizontal, 28).padding(.vertical, 14)
-                .foregroundStyle(focused ? .black : selected ? .white : .white.opacity(0.75))
-                .background(Capsule().fill(focused ? .white : .white.opacity(selected ? 0.22 : 0.1)))
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 22).padding(.vertical, 10)
+                .foregroundStyle(focused ? .black : selected ? .white : .white.opacity(0.8))
+                .background {
+                    Capsule().fill(focused ? AnyShapeStyle(.white) : selected ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.ultraThinMaterial))
+                }
                 .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.06 : 1)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
 }
 
-/// Skip and Up Next cards: a white outline and a little lift when focused.
-private struct CardFocusStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+/// Netflix-style overlay buttons (Skip Intro, Watch Credits, Next Episode): dark with a thin white border;
+/// white with black text when focused or when a click on the remote will press it ("armed").
+/// fill: Next Episode's countdown, a band that grows across the button.
+private struct NetflixStyle: ButtonStyle {
+    let armed: Bool
+    var fill: Double? = nil
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, armed: armed, fill: fill) }
     private struct Styled: View {
         @Environment(\.isFocused) private var focused
         let configuration: Configuration
+        let armed: Bool
+        let fill: Double?
         var body: some View {
+            let lit = focused || armed
             configuration.label
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white, lineWidth: focused ? 4 : 0))
-                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
+                .font(.callout.weight(.bold))
+                .padding(.horizontal, 30).padding(.vertical, 16)
+                .foregroundStyle(lit ? .black : .white)
+                .background {
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6).fill(lit ? AnyShapeStyle(.white) : AnyShapeStyle(.black.opacity(0.55)))
+                        if let fill {
+                            GeometryReader { g in
+                                Rectangle().fill(lit ? Color.black.opacity(0.14) : Color.white.opacity(0.22))
+                                    .frame(width: g.size.width * min(1, max(0, fill)))
+                                    .animation(.linear(duration: 1), value: fill)
+                            }
+                            .clipShape(.rect(cornerRadius: 6))
+                        }
+                    }
+                }
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(lit ? 0 : 0.8), lineWidth: 2))
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.05 : 1)
+                .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
@@ -491,12 +553,12 @@ private struct ProgressControl: View {
                     Capsule().fill(.white.opacity(0.25))
                     Capsule().fill(.white).frame(width: g.size.width * min(1, max(0, engine.currentTime / total)))
                     if focused || scrubTarget != nil {
-                        Circle().fill(scrubTarget != nil ? Color.yellow : .white).frame(width: 28, height: 28)
-                            .offset(x: g.size.width * min(1, max(0, shown / total)) - 14)
+                        Circle().fill(scrubTarget != nil ? Color.yellow : .white).frame(width: 22, height: 22)
+                            .offset(x: g.size.width * min(1, max(0, shown / total)) - 11)
                     }
                 }
             }
-            .frame(height: focused ? 12 : 8)
+            .frame(height: focused ? 10 : 6)
             HStack {
                 Text(formatTime(shown)).monospacedDigit()
                 if engine.status == .buffering { ProgressView().scaleEffect(0.6) }
@@ -508,48 +570,6 @@ private struct ProgressControl: View {
         }
         .padding(.vertical, 10)
         .animation(.easeOut(duration: 0.15), value: focused)
-    }
-}
-
-/// Kodi carry-over P5: bottom-right card at the credits; counts down into the next episode.
-private struct PlayNextCard: View {
-    let next: PlayRequest
-    let countdown: Int
-    var body: some View {
-        HStack(spacing: 24) {
-            ZStack {
-                Circle().stroke(.white.opacity(0.25), lineWidth: 6)
-                Circle().trim(from: 0, to: CGFloat(countdown) / 10).stroke(.white, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: countdown)
-                Text("\(countdown)").font(.title3.bold()).monospacedDigit()
-            }
-            .frame(width: 72, height: 72)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Up Next").font(.caption).foregroundStyle(.secondary)
-                Text(next.title).font(.headline).lineLimit(1)
-                if let s = next.subtitle { Text(s).font(.callout).lineLimit(1) }
-                Text("Press to play now · Back to keep watching").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 32).padding(.vertical, 24)
-        .frame(maxWidth: 760, alignment: .leading)
-        .background(.thinMaterial, in: .rect(cornerRadius: 18))
-    }
-}
-
-/// Kodi carry-over P4: bottom-right card; a click on the remote skips.
-private struct SkipCard: View {
-    let label: String
-    /// "Press to skip" under the card while nothing else is on screen.
-    var hint = true
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "forward.end.fill")
-            Text(label).font(.headline)
-        }
-        .padding(.horizontal, 36).padding(.vertical, 22)
-        .background(.thinMaterial, in: .rect(cornerRadius: 16))
-        .overlay(alignment: .bottom) { if hint { Text("Press to skip").font(.caption2).foregroundStyle(.secondary).offset(y: 30) } }
     }
 }
 

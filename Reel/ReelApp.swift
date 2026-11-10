@@ -35,7 +35,7 @@ struct ReelApp: App {
             .animation(.easeInOut, value: env.toast)
             .fullScreenCover(item: $env.fullScreen, onDismiss: { env.playbackEnded() }) { screen in
                 switch screen {
-                case let .play(r): PlayFlowView(request: r).environment(env)
+                case let .play(r): PlayFlowView(request: r).id(r.id).environment(env)   // Play Next: a fresh player, not the old one's state
                 case let .chooseSource(r): ChooseSourceView(request: r).environment(env)
                 }
             }

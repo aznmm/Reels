@@ -17,13 +17,17 @@ struct PlayFlowView: View {
     @State private var next: PlayRequest?
     /// The root cover can run the start task twice when it swaps in from Choose Source: start each attempt once.
     @State private var startedAttempt = -1
+    /// Play Next and the Episodes row switch episodes inside this player (no new full-screen cover).
+    @State private var current: PlayRequest?
+    private var active: PlayRequest { current ?? request }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let engine, let controller {
-                PlayerScreen(engine: engine, controller: controller, request: request, next: next,
-                             onPlayNext: { if let next { env.playing = next } }, onPlay: { env.playing = $0 }, onExit: close)
+                PlayerScreen(engine: engine, controller: controller, request: active, next: next,
+                             onPlayNext: { if let next { switchTo(next) } }, onPlay: switchTo, onExit: close)
+                    .id(active.id)
                     .opacity(controller.state == .playing ? 1 : 0)
             }
             switch preflight.map(PlayFlowState.failed) ?? controller?.state {
@@ -32,7 +36,7 @@ struct PlayFlowView: View {
                     switch action {
                     case .retry: attempt += 1
                     case .openSettings: env.selectedTab = .settings; close()
-                    case .chooseSource: env.playing = nil; env.choosingSource = request
+                    case .chooseSource: env.playing = nil; env.choosingSource = active
                     case .back: close()
                     }
                 }
@@ -52,7 +56,7 @@ struct PlayFlowView: View {
 
     private var loading: some View {
         ZStack {
-            RemoteImage(path: request.backdropPath, size: .backdrop).ignoresSafeArea().overlay(Color.black.opacity(0.55))
+            RemoteImage(path: active.backdropPath, size: .backdrop).ignoresSafeArea().overlay(Color.black.opacity(0.55))
             VStack(spacing: 30) {
                 ProgressView()
                 Text(controller?.state == .starting ? "Starting…" : "Finding the best file…").font(.title3)
@@ -85,17 +89,28 @@ struct PlayFlowView: View {
         let e = engine ?? env.makeEngine()
         if engine == nil { env.log.info("engine ready in \(String(format: "%.2f", Date().timeIntervalSince(made))) s") }
         engine = e
-        let c = PlayFlowController(media: request.media, resumeProgress: request.resumeProgress, runtimeMinutes: request.runtimeMinutes,
-                                   resolver: testResolver ?? request.chosen.map { ChosenResolver(base: env.resolver, chosen: $0) } ?? env.resolver, engine: e, reporter: reporter, segments: env.segments, log: env.log)
+        let c = PlayFlowController(media: active.media, resumeProgress: active.resumeProgress, runtimeMinutes: active.runtimeMinutes,
+                                   resolver: testResolver ?? active.chosen.map { ChosenResolver(base: env.resolver, chosen: $0) } ?? env.resolver, engine: e, reporter: reporter, segments: env.segments, log: env.log)
         controller = c
         #if DEBUG
         let noPlayNext = UserDefaults.standard.bool(forKey: "ReelNoPlayNext")   // click test of the bare player
         #else
         let noPlayNext = false
         #endif
-        if next == nil && !noPlayNext { Task { next = await env.nextEpisodeRequest(after: request) } }
-        env.log.info("Play pressed: \(request.title) (\(request.media.logName)) resume=\(request.resumeProgress.map { String(format: "%.1f%%", $0) } ?? "no")")
+        if next == nil && !noPlayNext { Task { next = await env.nextEpisodeRequest(after: active) } }
+        env.log.info("Play pressed: \(active.title) (\(active.media.logName)) resume=\(active.resumeProgress.map { String(format: "%.1f%%", $0) } ?? "no")")
         await c.start()
+    }
+
+    /// Stop this episode (Trakt saves the spot, unused files are released), then start the other one here.
+    private func switchTo(_ r: PlayRequest) {
+        env.log.info("switching to \(r.title)")
+        let old = controller
+        controller = nil
+        next = nil
+        preflight = nil
+        current = r
+        Task { await old?.exit(); attempt += 1 }
     }
 
     private func close() {
