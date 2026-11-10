@@ -49,8 +49,8 @@ struct PlayerScreen: View {
                 .onMoveCommand(perform: surfaceMoved)
                 .accessibilityLabel("Video")
             if engine.status == .paused && mode == .hidden {
-                Image(systemName: "pause.fill").font(.system(size: 90)).foregroundStyle(.white.opacity(0.9))
-                    .padding(50).background(.black.opacity(0.35), in: Circle()).transition(.opacity)
+                Image(systemName: "pause.fill").font(.system(size: 40)).foregroundStyle(.white.opacity(0.9))
+                    .padding(30).background(.black.opacity(0.35), in: Circle()).transition(.opacity)
             }
             if mode == .hidden && (flashBar || engine.status == .paused) {
                 passiveBar.frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity).allowsHitTesting(false)
@@ -61,7 +61,9 @@ struct PlayerScreen: View {
             if mode == .hidden || mode == .controls { cards }
             if mode == .subtitles {
                 InfoPanel(engine: engine, close: closeSubtitles)
-                    .frame(maxHeight: .infinity, alignment: .top).transition(.move(edge: .top))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 80).padding(.bottom, 60)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             ScrubGesture { dx in
                 guard mode == .controls, focus == .bar, engine.duration > 0, abs(dx) > 30 || scrubTarget != nil else { return }
@@ -101,20 +103,21 @@ struct PlayerScreen: View {
     // MARK: layers
 
     private var passiveBar: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(request.title).font(.headline)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(request.title).font(.callout.weight(.semibold)).lineLimit(1)
             ProgressControl(engine: engine, scrubTarget: nil, focused: false)
         }
-        .padding(.horizontal, 90).padding(.top, 60).padding(.bottom, 50)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+        .padding(.horizontal, 80).padding(.top, 50).padding(.bottom, 40)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
-    /// Apple TV-style: title top-left, a thin progress line, small glass buttons. Transport centred, Subtitles right.
+    /// Apple TV-style, a slim strip at the bottom (about a quarter of the screen): title, a thin progress line,
+    /// small glass buttons (transport centred, Subtitles right), then small text tabs. Episodes / Info open a short row under them.
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(more.heading.isEmpty ? request.title : more.heading).font(.headline).lineLimit(1)
-                if !more.subheading.isEmpty { Text(more.subheading).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(more.heading.isEmpty ? request.title : more.heading).font(.callout.weight(.semibold)).lineLimit(1)
+                if !more.subheading.isEmpty { Text(more.subheading).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1) }
             }
             Button(action: barClicked) { ProgressControl(engine: engine, scrubTarget: scrubTarget, focused: focus == .bar) }
                 .buttonStyle(InvisibleButtonStyle())
@@ -122,10 +125,10 @@ struct PlayerScreen: View {
                 .onMoveCommand { d in if (d == .left || d == .right) && scrubTarget == nil { seek(d == .left ? -10 : 10) } }
                 .accessibilityLabel("Progress")
             ZStack {
-                HStack(spacing: 26) {
-                    round("gobackward.10", "Back 10 seconds", .back10, size: 58) { seek(-10) }
-                    round(engine.status == .paused ? "play.fill" : "pause.fill", engine.status == .paused ? "Play" : "Pause", .playPause, size: 70) { togglePlay() }
-                    round("goforward.10", "Forward 10 seconds", .forward10, size: 58) { seek(10) }
+                HStack(spacing: 20) {
+                    round("gobackward.10", "Back 10 seconds", .back10, size: 46) { seek(-10) }
+                    round(engine.status == .paused ? "play.fill" : "pause.fill", engine.status == .paused ? "Play" : "Pause", .playPause, size: 56) { togglePlay() }
+                    round("goforward.10", "Forward 10 seconds", .forward10, size: 46) { seek(10) }
                 }
                 HStack {
                     Spacer()
@@ -138,10 +141,11 @@ struct PlayerScreen: View {
                 }
             }
             .focusSection()
-            HStack(spacing: 12) {
+            HStack(spacing: 6) {
                 if more.show != nil { tabButton("Episodes", .episodes) }
                 tabButton("Info", .info)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)   // full width so Down from any button lands here
             .focusSection()
             .defaultFocus($focus, more.show != nil ? .tab(.episodes) : .tab(.info), priority: .userInitiated)
             if mode == .more {
@@ -151,9 +155,9 @@ struct PlayerScreen: View {
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, 90).padding(.top, 70).padding(.bottom, 36)
-        .background(LinearGradient(colors: mode == .more ? [.black.opacity(0.3), .black.opacity(0.85), .black.opacity(0.95)]
-                                                         : [.clear, .black.opacity(0.55), .black.opacity(0.85)],
+        .padding(.horizontal, 80).padding(.top, 40).padding(.bottom, 32)
+        .background(LinearGradient(colors: mode == .more ? [.clear, .black.opacity(0.8), .black.opacity(0.9)]
+                                                         : [.clear, .black.opacity(0.7)],
                                    startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
@@ -161,7 +165,7 @@ struct PlayerScreen: View {
     /// so it shows white. Up Next at the credits: Watch Credits and Next Episode (filling up as it counts down);
     /// it takes the focus, Back or Watch Credits keeps watching.
     @ViewBuilder private var cards: some View {
-        let bottom: CGFloat = mode == .controls ? 300 : 80
+        let bottom: CGFloat = mode == .controls ? 280 : 70
         if showingPlayNext, let next {
             VStack(alignment: .trailing, spacing: 14) {
                 Text(upNextLine(next)).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
@@ -220,30 +224,30 @@ struct PlayerScreen: View {
     private var episodesRow: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 40) {
+                LazyHStack(alignment: .top, spacing: 28) {
                     ForEach(more.episodes) { e in
                         let current = EpisodeKey(season: e.season, episode: e.number) == more.current
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Button { playEpisode(e) } label: {
                                 RemoteImage(path: e.stillPath, size: .medium)
-                                    .frame(width: 384, height: 216)
+                                    .frame(width: 240, height: 135)
                                     .overlay(alignment: .topLeading) {
                                         if current {
-                                            Text("Now Playing").font(.caption2.bold())
-                                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                                .background(.black.opacity(0.75), in: Capsule()).padding(12)
+                                            Text("Now Playing").font(.system(size: 17, weight: .bold))
+                                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                                .background(.black.opacity(0.75), in: Capsule()).padding(8)
                                         }
                                     }
                             }
                             .buttonStyle(.card)
                             .focused($focus, equals: .episode(e.number))
                             .accessibilityLabel("E\(e.number) · \(e.title)")
-                            Text("E\(e.number) · \(e.title)").font(.caption).lineLimit(1).frame(width: 384, alignment: .leading)
+                            Text("E\(e.number) · \(e.title)").font(.caption2).lineLimit(1).frame(width: 240, alignment: .leading)
                         }
                         .id(e.number)
                     }
                 }
-                .padding(.vertical, 24)
+                .padding(.vertical, 16)
             }
             .scrollClipDisabled()
             .onAppear { if let c = more.current { proxy.scrollTo(c.episode, anchor: .leading) } }
@@ -253,22 +257,22 @@ struct PlayerScreen: View {
     }
 
     private var infoView: some View {
-        HStack(alignment: .top, spacing: 70) {
+        HStack(alignment: .top, spacing: 60) {
             Text(more.overview.isEmpty ? "No description." : more.overview)
-                .font(.callout).lineLimit(6).frame(maxWidth: 1000, alignment: .leading)
-            LazyVGrid(columns: [GridItem(.fixed(330), spacing: 40, alignment: .topLeading), GridItem(.fixed(330), alignment: .topLeading)],
-                      alignment: .leading, spacing: 18) {
+                .font(.caption).lineLimit(4).frame(maxWidth: 900, alignment: .leading)
+            LazyVGrid(columns: [GridItem(.fixed(300), spacing: 30, alignment: .topLeading), GridItem(.fixed(300), alignment: .topLeading)],
+                      alignment: .leading, spacing: 12) {
                 ForEach(more.facts, id: \.label) { f in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(f.label).font(.caption2.bold()).foregroundStyle(.secondary)
-                        Text(f.value).font(.caption).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(f.label).font(.system(size: 17, weight: .bold)).foregroundStyle(.secondary)
+                        Text(f.value).font(.caption2).lineLimit(1)
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, 10)
-        .frame(height: 250, alignment: .top)
+        .padding(.top, 6)
+        .frame(height: 170, alignment: .top)
     }
 
     private func round(_ icon: String, _ label: String, _ id: Control, size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -280,7 +284,7 @@ struct PlayerScreen: View {
 
     private func tabButton(_ title: String, _ t: MoreTab) -> some View {
         Button(title) { if t == .episodes, let c = more.current { focus = .episode(c.episode) } }
-            .buttonStyle(PillStyle(selected: mode == .more && tab == t))
+            .buttonStyle(TabStyle(selected: mode == .more && tab == t))
             .focused($focus, equals: .tab(t))
     }
 
@@ -466,7 +470,7 @@ private struct RoundStyle: ButtonStyle {
         let size: CGFloat
         var body: some View {
             configuration.label
-                .font(.system(size: size * 0.36, weight: .semibold))
+                .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(focused ? .black : .white)
                 .frame(width: size, height: size)
                 .background { Circle().fill(focused ? AnyShapeStyle(.white) : AnyShapeStyle(.ultraThinMaterial)) }
@@ -487,13 +491,34 @@ private struct PillStyle: ButtonStyle {
         let selected: Bool
         var body: some View {
             configuration.label
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 22).padding(.vertical, 10)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 18).padding(.vertical, 8)
                 .foregroundStyle(focused ? .black : selected ? .white : .white.opacity(0.8))
                 .background {
                     Capsule().fill(focused ? AnyShapeStyle(.white) : selected ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.ultraThinMaterial))
                 }
                 .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.06 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+/// Episodes / Info: plain text tabs like Apple's player; a soft capsule when focused or open.
+private struct TabStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, selected: selected) }
+    private struct Styled: View {
+        @Environment(\.isFocused) private var focused
+        let configuration: Configuration
+        let selected: Bool
+        var body: some View {
+            configuration.label
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .foregroundStyle(focused ? .black : selected ? .white : .white.opacity(0.6))
+                .background {
+                    Capsule().fill(focused ? AnyShapeStyle(.white) : selected ? AnyShapeStyle(.white.opacity(0.2)) : AnyShapeStyle(.clear))
+                }
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
@@ -547,64 +572,67 @@ private struct ProgressControl: View {
     var body: some View {
         let shown = scrubTarget ?? engine.currentTime
         let total = max(engine.duration, 1)
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25))
                     Capsule().fill(.white).frame(width: g.size.width * min(1, max(0, engine.currentTime / total)))
                     if focused || scrubTarget != nil {
-                        Circle().fill(scrubTarget != nil ? Color.yellow : .white).frame(width: 22, height: 22)
-                            .offset(x: g.size.width * min(1, max(0, shown / total)) - 11)
+                        Circle().fill(scrubTarget != nil ? Color.yellow : .white).frame(width: 18, height: 18)
+                            .offset(x: g.size.width * min(1, max(0, shown / total)) - 9)
                     }
                 }
             }
-            .frame(height: focused ? 10 : 6)
+            .frame(height: focused ? 8 : 5)
             HStack {
                 Text(formatTime(shown)).monospacedDigit()
                 if engine.status == .buffering { ProgressView().scaleEffect(0.6) }
                 Spacer()
                 Text("-" + formatTime(max(0, engine.duration - shown))).monospacedDigit()
             }
-            .font(.caption)
-            .foregroundStyle(focused ? .white : .white.opacity(0.8))
+            .font(.caption2)
+            .foregroundStyle(focused ? .white : .white.opacity(0.75))
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 6)
         .animation(.easeOut(duration: 0.15), value: focused)
     }
 }
 
-/// Subtitles & Audio, from the button at the bottom right of the controls. The first button is a one-press subtitles toggle (Kodi carry-over P2).
+/// Subtitles & Audio: a small box at the bottom right, over the Subtitles button (not a full-screen sheet).
+/// The first button is a one-press subtitles toggle (Kodi carry-over P2); long track lists scroll inside the box.
 private struct InfoPanel: View {
     let engine: any PlayerEngine
     let close: () -> Void
     @FocusState private var toggleFocused: Bool?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: 16) {
             if engine.subtitleTracks.isEmpty {
-                Label("This file has no subtitles", systemImage: "captions.bubble").foregroundStyle(.secondary)
+                Label("This file has no subtitles", systemImage: "captions.bubble").font(.caption2).foregroundStyle(.secondary)
             } else {
                 Button(action: toggleSubtitles) {
                     Label(engine.selectedSubtitleID == nil ? "Turn Subtitles On" : "Turn Subtitles Off",
                           systemImage: engine.selectedSubtitleID == nil ? "captions.bubble" : "captions.bubble.fill")
                 }
+                .buttonStyle(PillStyle(selected: false))
                 .focused($toggleFocused, equals: true)
             }
-            HStack(alignment: .top, spacing: 80) {
-                column("Subtitles") {
+            HStack(alignment: .top, spacing: 24) {
+                column("Subtitles", rows: engine.subtitleTracks.count + 1) {
                     // With no toggle button (no subtitles), focus starts here so Back and the remote still work.
                     row("Off", engine.selectedSubtitleID == nil) { engine.selectSubtitle(id: nil) }
                         .focused($toggleFocused, equals: engine.subtitleTracks.isEmpty)
                     ForEach(engine.subtitleTracks) { t in row(t.title, engine.selectedSubtitleID == t.id) { engine.selectSubtitle(id: t.id) } }
                 }
-                column("Audio") {
+                column("Audio", rows: max(1, engine.audioTracks.count)) {
                     ForEach(engine.audioTracks) { t in row(t.title, engine.selectedAudioID == t.id) { engine.selectAudio(id: t.id) } }
                 }
             }
         }
-        .padding(.horizontal, 90).padding(.vertical, 50)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial)
+        .padding(24)
+        .frame(width: 720, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
         .onAppear { toggleFocused = true }
         .defaultFocus($toggleFocused, true)
         .onExitCommand(perform: close)
@@ -617,18 +645,43 @@ private struct InfoPanel: View {
         if let t = english ?? engine.subtitleTracks.first { engine.selectSubtitle(id: t.id) }
     }
 
-    private func column(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline).foregroundStyle(.secondary)
-            ScrollView { VStack(alignment: .leading, spacing: 4) { content() } }.frame(maxHeight: 420).scrollClipDisabled()
+    private func column(_ title: String, rows: Int, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption2.bold()).foregroundStyle(.secondary).padding(.leading, 12)
+            // Short lists take only their own height; long ones scroll inside the box (6 lines show).
+            ScrollView { VStack(alignment: .leading, spacing: 2) { content() }.padding(.vertical, 4) }
+                .frame(height: CGFloat(min(rows, 6)) * 44 + 8)
         }
+        .frame(width: 324, alignment: .leading)
+        .focusSection()
     }
 
     private func row(_ title: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack { Image(systemName: "checkmark").opacity(selected ? 1 : 0); Text(title).lineLimit(1) }
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark").font(.caption2.bold()).opacity(selected ? 1 : 0)
+                Text(title).lineLimit(1)
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MenuRowStyle())
+    }
+}
+
+/// A compact menu line: white with black text when focused.
+private struct MenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+    private struct Styled: View {
+        @Environment(\.isFocused) private var focused
+        let configuration: Configuration
+        var body: some View {
+            configuration.label
+                .font(.caption2)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(focused ? .black : .white)
+                .background(RoundedRectangle(cornerRadius: 10).fill(focused ? Color.white : Color.clear))
+                .animation(.easeOut(duration: 0.12), value: focused)
+        }
     }
 }
 

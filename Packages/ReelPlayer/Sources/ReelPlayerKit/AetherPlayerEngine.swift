@@ -70,11 +70,10 @@ public final class AetherPlayerEngine: PlayerEngine {
             self.autoSelectForcedSubtitles(tracks)
         }.store(in: &bag)
         engine.$activeSubtitleTrackIndex.receive(on: DispatchQueue.main).sink { [weak self] i in self?.selectedSubtitleID = i }.store(in: &bag)
-        engine.$subtitleCues.receive(on: DispatchQueue.main).sink { [weak self, weak engine] cues in
-            let width = CGFloat(engine?.sourceVideoWidth ?? 0)
+        engine.$subtitleCues.receive(on: DispatchQueue.main).sink { [weak self] cues in
             self?.cues = cues.compactMap { cue in
                 switch cue.body {
-                case let .image(img): .image(id: cue.id, img.cgImage, sourceWidth: width)
+                case let .image(img): .image(id: cue.id, img.cgImage, widthFraction: img.position.width)
                 default: cue.text.map { .text(id: cue.id, $0) }
                 }
             }
