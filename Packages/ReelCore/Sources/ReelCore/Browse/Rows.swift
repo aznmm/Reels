@@ -93,13 +93,13 @@ public struct WatchedShow: Sendable, Equatable {
 }
 
 public enum ContinueWatching {
-    /// L4: one card per show; an episode partway through wins over the next unwatched one; partway-through first, newest first.
+    /// L4: one card per show, the show you watched most recently first (partway or next episode, whichever is newer).
     public static func mergeTV(partway: [ContinueEntry], next: [ContinueEntry]) -> [ContinueEntry] {
+        // Most recent first across both lists: the show you just watched leads, whether you stopped partway or finished
+        // the episode. One card per show, from its latest activity (partway wins a tie).
         var seen = Set<Int>()
-        var out: [ContinueEntry] = []
-        for e in partway.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
-        for e in next.sorted(by: { $0.pausedAt > $1.pausedAt }) where seen.insert(e.showOrMovieTmdb).inserted { out.append(e) }
-        return out
+        let all = (partway + next).enumerated().sorted { $0.element.pausedAt != $1.element.pausedAt ? $0.element.pausedAt > $1.element.pausedAt : $0.offset < $1.offset }
+        return all.map(\.element).filter { seen.insert($0.showOrMovieTmdb).inserted }
     }
 
     /// L4b: shows worth checking for a new season: more episodes aired than you've seen, not hidden from progress

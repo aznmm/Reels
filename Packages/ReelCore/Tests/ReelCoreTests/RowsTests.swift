@@ -15,11 +15,15 @@ struct RowsTests {
         #expect(Rows.movies.count == 13 && Rows.tv.count == 14)
     }
 
-    @Test func continueTVOnePerShowPartwayFirst() {
+    /// The show you watched last comes first, whether you stopped partway or finished an episode (High Potential, 2026-11-10).
+    @Test func continueTVMostRecentFirstOnePerShow() {
         let merged = ContinueWatching.mergeTV(partway: [e(1, 2, 5, 40, 10), e(2, 1, 3, 20, 50)],
                                               next: [e(1, 2, 6, nil, 100), e(3, 4, 1, nil, 5)])
-        #expect(merged.map(\.showOrMovieTmdb) == [2, 1, 3])
-        #expect(merged[1].media == .episode(showTmdb: 1, showImdb: "tt1", season: 2, episode: 5))
+        #expect(merged.map(\.showOrMovieTmdb) == [1, 2, 3])
+        #expect(merged[0].media == .episode(showTmdb: 1, showImdb: "tt1", season: 2, episode: 6))
+        // Stopped partway after the last finished episode: the partway one stays.
+        let partway = ContinueWatching.mergeTV(partway: [e(1, 2, 7, 30, 200)], next: [e(1, 2, 6, nil, 100)])
+        #expect(partway.map(\.media) == [.episode(showTmdb: 1, showImdb: "tt1", season: 2, episode: 7)])
     }
 
     @Test func recommendedAlternatesAndExcludes() {
