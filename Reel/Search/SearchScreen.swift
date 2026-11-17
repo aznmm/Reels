@@ -8,25 +8,33 @@ struct SearchScreen: View {
     @State private var message: String?
     @State private var path = NavigationPath()
 
+    #if os(iOS)
+    static let columns = [GridItem(.adaptive(minimum: PosterCard.width), spacing: 10, alignment: .top)]
+    static let gap: CGFloat = 20, margin: CGFloat = 16
+    #else
+    static let columns = Array(repeating: GridItem(.fixed(250), spacing: 48), count: 6)
+    static let gap: CGFloat = 60, margin: CGFloat = 60
+    #endif
+
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 if env.missingKeys.contains("TMDb") {
-                    Text("Add your TMDb key to Config/Secrets.xcconfig and rebuild.").foregroundStyle(.secondary).padding(60)
+                    Text("Add your TMDb key to Config/Secrets.xcconfig and rebuild.").foregroundStyle(.secondary).padding(Self.margin)
                 } else if let message {
-                    Text(message).foregroundStyle(.secondary).padding(60)
+                    Text(message).foregroundStyle(.secondary).padding(Self.margin)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(250), spacing: 48), count: 6), spacing: 60) {
+                LazyVGrid(columns: Self.columns, spacing: Self.gap) {
                     ForEach(results) { item in
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Self.gap / 5) {
                             PosterCard(item: item, open: { path.append($0) }, play: { env.playing = $0 })
                             Text(item.title).font(.caption).lineLimit(1)
                             Text(item.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(.secondary)
                         }
-                        .frame(width: 250)
+                        .frame(width: PosterCard.width)
                     }
                 }
-                .padding(.horizontal, 60)
+                .padding(.horizontal, Self.margin)
             }
             .searchable(text: $query, prompt: "Movies and shows")
             .titleDestinations($path, play: { env.playing = $0 })

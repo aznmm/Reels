@@ -25,15 +25,21 @@ struct PhonePlayerScreen: View {
     @State private var countdown = 10
 
     var body: some View {
+        // The picture fills the whole screen, behind the Dynamic Island too; the controls stay inside the safe area.
         ZStack {
-            Color.black.ignoresSafeArea()
-            engine.makeView().ignoresSafeArea()
+            Color.black
+            engine.makeView()
             Color.clear.contentShape(Rectangle())
                 .onTapGesture { controlsUp ? hide() : show() }
                 .gesture(DragGesture(minimumDistance: 40).onEnded { v in if v.translation.height > 120 { onExit() } })
                 .accessibilityLabel("Video")
-            if controlsUp { controls.transition(.opacity) }
-            cards
+        }
+        .ignoresSafeArea()
+        .overlay {
+            ZStack {
+                if controlsUp { controls.transition(.opacity) }
+                cards
+            }
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -189,9 +195,24 @@ struct PhonePlayerScreen: View {
         }
     }
 
+    /// The app is portrait; the player turns it landscape while it's up.
     private func setLandscape(_ on: Bool) {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: on ? .landscape : .portrait)) { _ in }
+        let log = env.log
+        PhoneAppDelegate.orientations = on ? .landscape : .portrait
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { log.info("rotate: no window scene"); return }
+        var vc = scene.keyWindow?.rootViewController
+        while let v = vc { v.setNeedsUpdateOfSupportedInterfaceOrientations(); vc = v.presentedViewController }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: on ? .landscape : .portrait)) { error in
+            log.info("rotate \(on ? "landscape" : "portrait") failed: \(error.localizedDescription)")
+        }
+    }
+}
+
+/// Lets the player turn the app landscape (everything else stays portrait).
+final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
+    static var orientations: UIInterfaceOrientationMask = .portrait
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.orientations
     }
 }
 
@@ -223,8 +244,10 @@ private struct PhoneTracksSheet: View {
 
     private func row(_ title: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack { Text(title).foregroundStyle(.primary); Spacer(); if selected { Image(systemName: "checkmark") } }
+            HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark").fontWeight(.semibold) } }
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)   // white rows, not blue link text
     }
 }
 

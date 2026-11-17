@@ -8,6 +8,37 @@ struct DeviceCodeView: View {
     let prompt: DeviceCodePrompt
 
     var body: some View {
+        #if os(iOS)
+        phone
+        #else
+        tv
+        #endif
+    }
+
+    #if os(iOS)
+    /// On the phone itself: copy the code, open the page, paste, approve, come back.
+    private var phone: some View {
+        VStack(spacing: 22) {
+            Text("Sign in to \(service)").font(.title2.bold())
+            Text("Enter this code on \(shortURL)").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(prompt.userCode)
+                .font(.system(size: 44, weight: .heavy, design: .monospaced)).kerning(4)
+                .textSelection(.enabled)
+                .minimumScaleFactor(0.5).lineLimit(1)
+            Button {
+                UIPasteboard.general.string = prompt.userCode
+                UIApplication.shared.open(prompt.directURL ?? prompt.verificationURL)
+            } label: {
+                Label("Copy Code and Open \(service)", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black)
+            Text("Waiting for approval…").font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(24)
+    }
+    #endif
+
+    private var tv: some View {
         HStack(spacing: 80) {
             VStack(alignment: .leading, spacing: 30) {
                 Text("Sign in to \(service)").font(.title2).bold()
@@ -54,7 +85,7 @@ struct DeviceSignInSheet: View {
         VStack(spacing: 50) {
             Spacer()
             if let error {
-                Text(error).font(.title3).multilineTextAlignment(.center).frame(maxWidth: 1200)
+                Text(error).font(.title3).multilineTextAlignment(.center).frame(maxWidth: 1200).padding(.horizontal, 24)
             } else if let prompt {
                 DeviceCodeView(service: service, prompt: prompt)
             } else {

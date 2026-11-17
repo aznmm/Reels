@@ -45,3 +45,23 @@ extension View {
 
 }
 #endif
+
+/// True on iPhone: shared screens (title page, person page) pick phone sizes from it.
+#if os(iOS)
+let isPhoneUI = true
+#else
+let isPhoneUI = false
+#endif
+
+extension View {
+    /// iPhone: a dark navigation bar while `shown` (a title page scrolled past its top); nothing on tvOS.
+    @ViewBuilder func phoneBarBackground(_ shown: Bool) -> some View {
+        #if os(iOS)
+        self.toolbarBackground(Color.black.opacity(0.92), for: .navigationBar)
+            .toolbarBackgroundVisibility(shown ? .visible : .hidden, for: .navigationBar)
+            .animation(.easeInOut(duration: 0.2), value: shown)
+        #else
+        self
+        #endif
+    }
+}

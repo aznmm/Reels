@@ -23,44 +23,45 @@ struct TitleScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: isPhoneUI ? 22 : 30) {
                 header
                 buttons
                 if ready, let show { seasons(show); EpisodeList(episodes: episodes, watched: watched, progress: episodeProgress, play: playEpisode) }
                 if ready, let extras {
-                    if !extras.related.isEmpty { RelatedRow(items: extras.related, open: open, play: play).padding(.top, 30) }
+                    if !extras.related.isEmpty { RelatedRow(items: extras.related, open: open, play: play).padding(.top, isPhoneUI ? 6 : 30) }
                     if !people.isEmpty { PeopleRow(people: people, open: openPerson) }
-                    if !extras.info.isEmpty { InfoSection(lines: extras.info).padding(.top, 20) }
+                    if !extras.info.isEmpty { InfoSection(lines: extras.info).padding(.top, isPhoneUI ? 0 : 20) }
                 }
             }
-            .padding(.horizontal, 80).padding(.top, 380).padding(.bottom, 80)
+            .padding(.horizontal, isPhoneUI ? 16 : 80).padding(.top, isPhoneUI ? 300 : 380).padding(.bottom, isPhoneUI ? 30 : 80)
         }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 250 } action: { _, now in scrolled = now }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (isPhoneUI ? 120 : 250) } action: { _, now in scrolled = now }
         .background(alignment: .top) {
             RemoteImage(path: item.backdropPath, size: .backdrop)
-                .frame(height: 1080).clipped()
+                .frame(height: isPhoneUI ? 560 : 1080).clipped()
                 .overlay(LinearGradient(colors: [.clear, .black.opacity(0.6), .black], startPoint: .top, endPoint: .bottom))
                 .overlay(Color.black.opacity(scrolled ? 0.6 : 0))
                 .animation(.easeInOut(duration: 0.3), value: scrolled)
                 .ignoresSafeArea()
         }
         .background(Color.black.ignoresSafeArea())
+        .phoneBarBackground(scrolled)   // iPhone: once scrolled, a dark bar behind the status bar and Back
         .task(id: env.progressVersion) { await load() }
         .task(id: season) { await loadSeason() }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: isPhoneUI ? 10 : 16) {
             if let logo = extras?.logoPath {
                 LogoImage(path: logo, title: item.title)
             } else {
                 TitleText(title: item.title).opacity(loading && extras == nil ? 0 : 1)
             }
-            HStack(spacing: 16) {
-                Text(meta).foregroundStyle(.secondary)
+            HStack(spacing: isPhoneUI ? 10 : 16) {
+                Text(meta).font(isPhoneUI ? .footnote : .body).foregroundStyle(.secondary)
                 if let rated = extras?.certification { RatingBadge(text: rated) }
             }
-            Text(item.overview).lineLimit(4).frame(maxWidth: 1300, alignment: .leading)
+            Text(item.overview).font(isPhoneUI ? .subheadline : .body).lineLimit(4).frame(maxWidth: 1300, alignment: .leading)
         }
     }
 
@@ -84,40 +85,79 @@ struct TitleScreen: View {
         return parts.joined(separator: " · ")
     }
 
+    /// tvOS: one row of buttons. iPhone: a wide white Play, then the other actions as icons with captions.
     private var buttons: some View {
+        #if os(iOS)
+        VStack(spacing: 18) {
+            if let primary {
+                Button { play(primary) } label: {
+                    Label(primary.buttonTitle, systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black)
+            } else if loading {
+                ProgressView().frame(maxWidth: .infinity)
+            } else {
+                Text("Not available").foregroundStyle(.secondary)
+            }
+            HStack(alignment: .top, spacing: 0) { secondaryButtons }
+                .labelStyle(IconOverCaption())
+                .buttonStyle(.plain)
+        }
+        #else
         HStack(spacing: 30) {
             if let primary {
                 Button { play(primary) } label: { Label(primary.buttonTitle, systemImage: "play.fill") }
                     .focused($playFocused)
-                if primary.showsPlayFromStart {
-                    Button { Task { if let r = await env.playRequest(for: item, fromStart: true) { play(r) } } } label: {
-                        Label("Play from start", systemImage: "backward.end.fill")
-                    }
-                }
-                if env.rdSignedIn || env.testStreamActive {
-                    Button { env.choosingSource = primary } label: { Label("Choose Source", systemImage: "list.bullet") }
-                }
             } else if loading {
                 ProgressView()
             } else {
                 Text("Not available").foregroundStyle(.secondary)
             }
-            if env.traktSignedIn {
-                Button { Task { await env.toggleMyList(item) } } label: {
-                    Label("My List", systemImage: env.isOnMyList(item) ? "checkmark" : "plus")
-                }
-                if let m = movie, let imdb = m.imdbID {
-                    Button { Task { await env.markWatched(.movie(tmdb: item.id, imdb: imdb), title: item.title) } } label: {
-                        Label("Mark Watched", systemImage: "eye")
-                    }
-                }
-            }
+            secondaryButtons
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .tvFocusSection()   // Up from any poster or cast photo lands on Play, even when it's far to the right
+        #endif
     }
 
-    private func seasons(_ show: ShowDetails) -> some View {
+    @ViewBuilder private var secondaryButtons: some View {
+        if let primary {
+            if primary.showsPlayFromStart {
+                Button { Task { if let r = await env.playRequest(for: item, fromStart: true) { play(r) } } } label: {
+                    Label("Play from start", systemImage: "backward.end.fill")
+                }
+            }
+            if env.rdSignedIn || env.testStreamActive {
+                Button { env.choosingSource = primary } label: { Label("Choose Source", systemImage: "list.bullet") }
+            }
+        }
+        if env.traktSignedIn {
+            Button { Task { await env.toggleMyList(item) } } label: {
+                Label("My List", systemImage: env.isOnMyList(item) ? "checkmark" : "plus")
+            }
+            if let m = movie, let imdb = m.imdbID {
+                Button { Task { await env.markWatched(.movie(tmdb: item.id, imdb: imdb), title: item.title) } } label: {
+                    Label("Mark Watched", systemImage: "eye")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func seasons(_ show: ShowDetails) -> some View {
+        #if os(iOS)
+        Menu {
+            ForEach(show.seasons, id: \.number) { s in
+                Button(s.number == 0 ? "Specials" : "Season \(s.number)") { season = s.number }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(season == 0 ? "Specials" : "Season \(season)").font(.title3.bold())
+                Image(systemName: "chevron.down").font(.subheadline.bold())
+            }
+            .foregroundStyle(.white)
+        }
+        .padding(.top, 8)
+        #else
         ScrollView(.horizontal) {
             HStack(spacing: 20) {
                 ForEach(show.seasons, id: \.number) { s in
@@ -129,6 +169,7 @@ struct TitleScreen: View {
             .padding(.vertical, 20)
         }
         .scrollClipDisabled()
+        #endif
     }
 
     private func load() async {
@@ -180,12 +221,12 @@ struct EpisodeList: View {
     let play: (Episode) -> Void
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: isPhoneUI ? 16 : 24) {
             ForEach(episodes) { e in
                 Button { play(e) } label: {
-                    HStack(alignment: .top, spacing: 30) {
+                    HStack(alignment: .top, spacing: isPhoneUI ? 12 : 30) {
                         RemoteImage(path: e.stillPath, size: .medium)
-                            .frame(width: 320, height: 180).clipShape(.rect(cornerRadius: 12))
+                            .frame(width: isPhoneUI ? 150 : 320, height: isPhoneUI ? 84 : 180).clipShape(.rect(cornerRadius: isPhoneUI ? 8 : 12))
                             .overlay(alignment: .bottom) {
                                 if let p = progress[e.number], (2..<80).contains(p) {
                                     GeometryReader { g in
@@ -193,24 +234,37 @@ struct EpisodeList: View {
                                             Capsule().fill(.white).frame(width: g.size.width * p / 100)
                                         }
                                     }
-                                    .frame(height: 6).padding(10)
+                                    .frame(height: isPhoneUI ? 4 : 6).padding(isPhoneUI ? 6 : 10)
                                 }
                             }
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: isPhoneUI ? 4 : 8) {
                             HStack {
-                                Text("E\(e.number) · \(e.title)").font(.headline)
+                                Text("E\(e.number) · \(e.title)").font(isPhoneUI ? .subheadline.bold() : .headline).lineLimit(2)
                                 if watched?.completed.contains(EpisodeKey(season: e.season, episode: e.number)) == true {
                                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 }
                             }
-                            Text(e.overview).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+                            Text(e.overview).font(isPhoneUI ? .caption : .callout).foregroundStyle(.secondary).lineLimit(3)
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(16)
+                    .padding(isPhoneUI ? 0 : 16)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// iPhone title page actions: the icon above a small caption, spread evenly across the row.
+struct IconOverCaption: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 6) {
+            configuration.icon.font(.title3).frame(height: 26)
+            configuration.title.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }

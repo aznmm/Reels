@@ -4,6 +4,9 @@ import ReelCore
 @main
 struct ReelApp: App {
     @State private var env = AppEnvironment()
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
+    #endif
 
     init() {
         let info = Bundle.main.infoDictionary

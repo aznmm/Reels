@@ -1,3 +1,4 @@
+#if os(tvOS)
 import XCTest
 
 /// Full click test: walks every tab, row, card, menu and Back path with the Siri Remote and saves a
@@ -205,3 +206,4 @@ final class ClickTest: XCTestCase {
         press(.menu); step("exit", wait: 2)
     }
 }
+#endif

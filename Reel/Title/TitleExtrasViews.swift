@@ -27,15 +27,15 @@ struct LogoImage: View {
                 Color.clear
             }
         }
-        .frame(maxWidth: 640, maxHeight: 200, alignment: .bottomLeading)
-        .frame(height: 200, alignment: .bottomLeading)
+        .frame(maxWidth: isPhoneUI ? 280 : 640, maxHeight: isPhoneUI ? 100 : 200, alignment: .bottomLeading)
+        .frame(height: isPhoneUI ? 100 : 200, alignment: .bottomLeading)
         .accessibilityLabel(title)
     }
 }
 
 struct TitleText: View {
     let title: String
-    var body: some View { Text(title).font(.system(size: 64, weight: .bold)).lineLimit(2) }
+    var body: some View { Text(title).font(.system(size: isPhoneUI ? 34 : 64, weight: .bold)).lineLimit(2) }
 }
 
 /// The small outlined rating badge (PG-13, TV-MA).
@@ -63,10 +63,10 @@ struct RelatedRow: View {
         VStack(alignment: .leading, spacing: 4) {
             SectionTitle(text: "More Like This")
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 40) {
+                LazyHStack(spacing: isPhoneUI ? 10 : 40) {
                     ForEach(items) { PosterCard(item: $0, open: open, play: play) }
                 }
-                .padding(.vertical, 30)
+                .padding(.vertical, isPhoneUI ? 8 : 30)
             }
             .scrollClipDisabled()
         }
@@ -82,14 +82,14 @@ struct PeopleRow: View {
         VStack(alignment: .leading, spacing: 4) {
             SectionTitle(text: "Cast & Crew")
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 36) {
+                LazyHStack(alignment: .top, spacing: isPhoneUI ? 14 : 36) {
                     ForEach(people) { p in
-                        Button { open(p) } label: { PersonCircle(person: p, size: 180) }
+                        Button { open(p) } label: { PersonCircle(person: p, size: isPhoneUI ? 84 : 180) }
                             .buttonStyle(LiftStyle())
                             .accessibilityLabel("\(p.name), \(p.role)")
                     }
                 }
-                .padding(.vertical, 30)
+                .padding(.vertical, isPhoneUI ? 8 : 30)
             }
             .scrollClipDisabled()
         }
@@ -102,7 +102,7 @@ struct PersonCircle: View {
     let size: CGFloat
     var showsText = true
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: isPhoneUI ? 8 : 14) {
             Group {
                 if let path = person.profilePath {
                     RemoteImage(path: path, size: .profile)
@@ -145,10 +145,10 @@ struct InfoSection: View {
     let lines: [InfoLine]
     @FocusState private var focused: Bool
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: isPhoneUI ? 14 : 24) {
             SectionTitle(text: "Information")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 40, alignment: .topLeading), count: 4),
-                      alignment: .leading, spacing: 30) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: isPhoneUI ? 16 : 40, alignment: .topLeading), count: isPhoneUI ? 2 : 4),
+                      alignment: .leading, spacing: isPhoneUI ? 16 : 30) {
                 ForEach(lines, id: \.label) { line in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(line.label).font(.caption.bold()).foregroundStyle(.secondary)
@@ -157,10 +157,10 @@ struct InfoSection: View {
                 }
             }
         }
-        .padding(30)
+        .padding(isPhoneUI ? 0 : 30)
         .background(RoundedRectangle(cornerRadius: 20).fill(.white.opacity(focused ? 0.08 : 0)))
-        .padding(.horizontal, -30)
-        .focusable()
+        .padding(.horizontal, isPhoneUI ? 0 : -30)
+        .focusable(!isPhoneUI)
         .focused($focused)
         .animation(.easeOut(duration: 0.18), value: focused)
         .accessibilityLabel("Information")
@@ -178,11 +178,11 @@ struct PersonScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 40) {
-                HStack(spacing: 40) {
-                    PersonCircle(person: person, size: 220, showsText: false)
+            VStack(alignment: .leading, spacing: isPhoneUI ? 20 : 40) {
+                HStack(spacing: isPhoneUI ? 16 : 40) {
+                    PersonCircle(person: person, size: isPhoneUI ? 100 : 220, showsText: false)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(person.name).font(.system(size: 56, weight: .bold))
+                        Text(person.name).font(.system(size: isPhoneUI ? 28 : 56, weight: .bold))
                         Text("Known for").foregroundStyle(.secondary)
                     }
                 }
@@ -191,18 +191,18 @@ struct PersonScreen: View {
                 } else if items.isEmpty {
                     Text("Couldn't load their movies and shows.").foregroundStyle(.secondary)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(250), spacing: 48), count: 6), alignment: .leading, spacing: 60) {
+                LazyVGrid(columns: SearchScreen.columns, alignment: .leading, spacing: SearchScreen.gap) {
                     ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: SearchScreen.gap / 5) {
                             PosterCard(item: item, open: open, play: play)
                             Text(item.title).font(.caption).lineLimit(1)
                             Text(item.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(.secondary)
                         }
-                        .frame(width: 250)
+                        .frame(width: PosterCard.width)
                     }
                 }
             }
-            .padding(.horizontal, 80).padding(.vertical, 60)
+            .padding(.horizontal, isPhoneUI ? 16 : 80).padding(.vertical, isPhoneUI ? 16 : 60)
         }
         .background(Color.black.ignoresSafeArea())
         .task {

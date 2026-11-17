@@ -11,6 +11,39 @@ struct ChooseSourceView: View {
     @State private var loadStarted = false
 
     var body: some View {
+        content
+            .task {
+                guard !loadStarted else { return }
+                loadStarted = true
+                do { candidates = try await env.resolver.candidates(for: request.media) }
+                catch { self.error = "Couldn't load the source list. Check the internet connection and try again." }
+            }
+    }
+
+    #if os(iOS)
+    /// iPhone: a list with the title above it and Cancel at the top left.
+    private var content: some View {
+        NavigationStack {
+            Group {
+                if let error {
+                    ContentUnavailableView("No Sources", systemImage: "exclamationmark.triangle", description: Text(error))
+                } else if let candidates {
+                    if candidates.isEmpty {
+                        ContentUnavailableView("No Sources", systemImage: "magnifyingglass", description: Text("No sources found for this title."))
+                    } else {
+                        List { Section(request.title) { ForEach(candidates) { row($0) } } }
+                    }
+                } else {
+                    ProgressView("Finding sources…")
+                }
+            }
+            .navigationTitle("Choose a Source")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { env.choosingSource = nil } } }
+        }
+    }
+    #else
+    private var content: some View {
         VStack(alignment: .leading, spacing: 30) {
             Text("Choose a Source").font(.title2.bold())
             Text(request.title).foregroundStyle(.secondary)
@@ -22,19 +55,7 @@ struct ChooseSourceView: View {
                     Text("No sources found for this title.").font(.title3)
                     Button("Back") { env.choosingSource = nil }
                 }
-                List(candidates) { c in
-                    Button {
-                        var r = request
-                        r.chosen = c
-                        env.choosingSource = nil
-                        env.playing = r
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Self.headline(c)).font(.headline)
-                            Text(c.candidate.releaseName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }
+                List(candidates) { row($0) }
             } else {
                 ProgressView("Finding sources…")
             }
@@ -43,12 +64,26 @@ struct ChooseSourceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.black.ignoresSafeArea())
         .tvExitCommand { env.choosingSource = nil }
-        .task {
-            guard !loadStarted else { return }
-            loadStarted = true
-            do { candidates = try await env.resolver.candidates(for: request.media) }
-            catch { self.error = "Couldn't load the source list. Check the internet connection and try again." }
+    }
+    #endif
+
+    private func row(_ c: RankedCandidate) -> some View {
+        Button {
+            var r = request
+            r.chosen = c
+            env.choosingSource = nil
+            env.playing = r
+        } label: {
+            VStack(alignment: .leading, spacing: isPhoneUI ? 3 : 6) {
+                Text(Self.headline(c)).font(isPhoneUI ? .subheadline.weight(.semibold) : .headline).foregroundStyle(.primary)
+                Text(c.candidate.releaseName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        #if os(iOS)
+        .buttonStyle(.plain)   // white text, not the blue link tint
+        #endif
     }
 
     static func headline(_ c: RankedCandidate) -> String {

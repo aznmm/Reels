@@ -95,6 +95,7 @@ struct PhoneRowsScreen: View {
 private struct PhoneFeatured: View {
     let items: [CatalogItem]
     let open: (CatalogItem) -> Void
+    @State private var width: CGFloat = 402
     var body: some View {
         if items.isEmpty {
             RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.06)).aspectRatio(16 / 9, contentMode: .fit).padding(.horizontal, 16)
@@ -102,22 +103,29 @@ private struct PhoneFeatured: View {
             TabView {
                 ForEach(items) { item in
                     Button { open(item) } label: {
-                        RemoteImage(path: item.backdropPath, size: .medium)
-                            .aspectRatio(16 / 9, contentMode: .fill)
+                        // A 16:9 box the backdrop fills (and is cropped to), so it never spills past the card.
+                        Color.clear.aspectRatio(16 / 9, contentMode: .fit)
+                            .overlay { RemoteImage(path: item.backdropPath, size: .medium).scaledToFill() }
                             .overlay(alignment: .bottomLeading) {
-                                Text(item.title).font(.title2.bold()).lineLimit(2).padding(16)
+                                Text(item.title).font(.title2.bold()).lineLimit(2)
+                                    .padding(.horizontal, 16).padding(.top, 40).padding(.bottom, 14)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                             }
                             .clipShape(.rect(cornerRadius: 14))
                             .padding(.horizontal, 16)
+                            .frame(maxHeight: .infinity, alignment: .top)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.title)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .automatic))
-            .aspectRatio(16 / 9.6, contentMode: .fit)
+            // Dots sit under the card, not over the title.
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .never))
+            .frame(height: (width - 32) * 9 / 16 + 34)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         }
     }
 }
