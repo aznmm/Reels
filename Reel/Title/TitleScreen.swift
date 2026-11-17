@@ -114,7 +114,7 @@ struct TitleScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .focusSection()   // Up from any poster or cast photo lands on Play, even when it's far to the right
+        .tvFocusSection()   // Up from any poster or cast photo lands on Play, even when it's far to the right
     }
 
     private func seasons(_ show: ShowDetails) -> some View {

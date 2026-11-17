@@ -1,3 +1,4 @@
+#if os(tvOS)
 import SwiftUI
 import ReelCore
 import ReelPlayerKit
@@ -62,6 +63,8 @@ struct EngineTestScreen: View {
     }
 }
 
+#endif
+
 extension AppEnvironment {
     func makeEngineName() -> String {
         #if canImport(AetherEngine)
@@ -71,6 +74,8 @@ extension AppEnvironment {
         #endif
     }
 }
+
+#if os(tvOS)
 
 private struct CandidateList: View {
     @Environment(AppEnvironment.self) private var env
@@ -151,7 +156,7 @@ private struct TestPlayer: View {
         }
         .focusable()
         .onPlayPauseCommand { guard let engine else { return }; engine.status == .playing ? engine.pause() : engine.play() }
-        .onMoveCommand { dir in
+        .tvMoveCommand { dir in
             guard let engine else { return }
             switch dir {
             case .left: Task { await engine.seek(to: engine.currentTime - 10) }
@@ -212,3 +217,4 @@ private struct TrackPicker: View {
         HStack { Image(systemName: "checkmark").opacity(selected ? 1 : 0); Text(title) }
     }
 }
+#endif

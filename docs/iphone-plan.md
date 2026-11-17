@@ -28,9 +28,9 @@ The user asked for Reel on their iPhone 15 Pro (UDID `00008130-000964183E60001C`
 - Done = iOS builds, ReelCore tests and the tvOS build still pass, every screen click-tested in an iPhone simulator with glitches fixed, installed on the phone, committed, and the re-sign every 7 days covered (`~/Claude/appletv-sideload` auto-refresh).
 
 ## Progress
-- [ ] Target builds for iOS (tvOS views guarded) with a placeholder phone root
-- [ ] Home / tabs / Search / Settings
+- [x] Target builds for iOS 26 (2026-11-16): Base.xcconfig multiplatform (SDKROOT auto), packages +.iOS(.v26), `Common/PlatformShims.swift` (tvFocusSection/tvExitCommand/tvCardStyle/tvPlayPauseCommand; tvMoveCommand tvOS-only), RowsScreen/PlayerScreen/EngineTestScreen wrapped in `#if os(tvOS)`, AppIcon.appiconset from the TV icon layers. Build iOS with `-destination 'generic/platform=iOS Simulator'`; build tvOS with the click-test sim id (generic tvOS Simulator fails to link x86_64 AetherEngine — not a code issue).
+- [~] Home / tabs: `Phone/PhoneRowsScreen.swift` (PhoneRoot tab bar, banner carousel, rows, Continue cards) written, builds; not yet run in a simulator. Search/Settings/TitleScreen still the tvOS-sized shared views → need phone layouts.
+- [~] Player: `Phone/PhonePlayerScreen.swift` first version (tap controls, slider, tracks sheet, Netflix Skip/Up Next, landscape) builds; untested.
 - [ ] Title pages
-- [ ] Player
 - [ ] Simulator click test + fixes
 - [ ] Installed on iPhone, re-sign job updated

@@ -1,3 +1,4 @@
+#if os(tvOS)
 import SwiftUI
 import UIKit
 import ReelCore
@@ -46,7 +47,7 @@ struct PlayerScreen: View {
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($surfaceFocused)
                 .disabled(mode != .hidden || showingPlayNext)
-                .onMoveCommand(perform: surfaceMoved)
+                .tvMoveCommand(perform: surfaceMoved)
                 .accessibilityLabel("Video")
             if engine.status == .paused && mode == .hidden {
                 Image(systemName: "pause.fill").font(.system(size: 40)).foregroundStyle(.white.opacity(0.9))
@@ -73,8 +74,8 @@ struct PlayerScreen: View {
             }
             .allowsHitTesting(false)
         }
-        .onPlayPauseCommand(perform: togglePlay)
-        .onExitCommand(perform: backPressed)
+        .tvPlayPauseCommand(perform: togglePlay)
+        .tvExitCommand(perform: backPressed)
         .animation(.easeInOut(duration: 0.25), value: controller.skipPrompt)
         .animation(.easeInOut(duration: 0.3), value: showingPlayNext)
         .animation(.easeInOut(duration: 0.25), value: mode)
@@ -122,7 +123,7 @@ struct PlayerScreen: View {
             Button(action: barClicked) { ProgressControl(engine: engine, scrubTarget: scrubTarget, focused: focus == .bar) }
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($focus, equals: .bar)
-                .onMoveCommand { d in if (d == .left || d == .right) && scrubTarget == nil { seek(d == .left ? -10 : 10) } }
+                .tvMoveCommand { d in if (d == .left || d == .right) && scrubTarget == nil { seek(d == .left ? -10 : 10) } }
                 .accessibilityLabel("Progress")
             ZStack {
                 HStack(spacing: 20) {
@@ -140,13 +141,13 @@ struct PlayerScreen: View {
                     .focused($focus, equals: .subtitles)
                 }
             }
-            .focusSection()
+            .tvFocusSection()
             HStack(spacing: 6) {
                 if more.show != nil { tabButton("Episodes", .episodes) }
                 tabButton("Info", .info)
             }
             .frame(maxWidth: .infinity, alignment: .leading)   // full width so Down from any button lands here
-            .focusSection()
+            .tvFocusSection()
             .defaultFocus($focus, more.show != nil ? .tab(.episodes) : .tab(.info), priority: .userInitiated)
             if mode == .more {
                 Group {
@@ -178,7 +179,7 @@ struct PlayerScreen: View {
                         .buttonStyle(NetflixStyle(armed: false, fill: Double(10 - countdown) / 10))
                         .focused($focus, equals: .playNext)
                 }
-                .onMoveCommand { d in if d == .up && mode == .hidden { showControls() } }
+                .tvMoveCommand { d in if d == .up && mode == .hidden { showControls() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .padding(.trailing, 90).padding(.bottom, bottom)
@@ -252,7 +253,7 @@ struct PlayerScreen: View {
             .scrollClipDisabled()
             .onAppear { if let c = more.current { proxy.scrollTo(c.episode, anchor: .leading) } }
         }
-        .focusSection()
+        .tvFocusSection()
         .defaultFocus($focus, more.current.map { .episode($0.episode) }, priority: .userInitiated)
     }
 
@@ -635,7 +636,7 @@ private struct InfoPanel: View {
         .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
         .onAppear { toggleFocused = true }
         .defaultFocus($toggleFocused, true)
-        .onExitCommand(perform: close)
+        .tvExitCommand(perform: close)
     }
 
     /// English when turning on (P1), else the first track.
@@ -653,7 +654,7 @@ private struct InfoPanel: View {
                 .frame(height: CGFloat(min(rows, 6)) * 44 + 8)
         }
         .frame(width: 324, alignment: .leading)
-        .focusSection()
+        .tvFocusSection()
     }
 
     private func row(_ title: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
@@ -714,3 +715,4 @@ private struct ScrubGesture: UIViewRepresentable {
         if let r = v.recognizer { r.view?.removeGestureRecognizer(r); v.recognizer = nil }
     }
 }
+#endif

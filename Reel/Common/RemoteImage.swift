@@ -21,18 +21,24 @@ struct PosterCard: View {
     let item: CatalogItem
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
+    #if os(tvOS)
+    static let width: CGFloat = 250, corner: CGFloat = 0
+    #else
+    static let width: CGFloat = 116, corner: CGFloat = 8
+    #endif
 
     var body: some View {
         Button { open(item) } label: {
             RemoteImage(path: item.posterPath, size: .poster)
-                .frame(width: 250, height: 375)
+                .frame(width: Self.width, height: Self.width * 1.5)
+                .clipShape(.rect(cornerRadius: Self.corner))
                 .overlay(alignment: .bottomLeading) {
                     if item.posterPath == nil {
                         Text(item.title).font(.callout).padding(12)
                     }
                 }
         }
-        .buttonStyle(.card)
+        .tvCardStyle()
         .accessibilityLabel(item.title)
         .catalogMenu(item, open: open, play: play)
     }

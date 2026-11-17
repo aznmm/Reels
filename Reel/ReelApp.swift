@@ -12,19 +12,27 @@ struct ReelApp: App {
         AppLog.shared.info("Reel started \(version) (\(build))")
     }
 
+    /// tvOS: the side menu (Kodi carry-over L1: Home, Movies, TV Shows first). iPhone: a tab bar (Reel/Phone).
+    @ViewBuilder private var root: some View {
+        #if os(tvOS)
+        @Bindable var env = env
+        TabView(selection: $env.selectedTab) {
+            Tab("Home", systemImage: "house", value: AppTab.home) { RowsScreen(banner: Rows.homeBanner, rows: Rows.home) }
+            Tab("Movies", systemImage: "film", value: AppTab.movies) { RowsScreen(banner: Rows.moviesBanner, rows: Rows.movies) }
+            Tab("TV Shows", systemImage: "tv", value: AppTab.tv) { RowsScreen(banner: Rows.tvBanner, rows: Rows.tv) }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) { SearchScreen() }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsScreen() }
+            Tab("Engine Test", systemImage: "play.rectangle", value: AppTab.engineTest) { EngineTestScreen() }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        #else
+        PhoneRoot().environment(env).preferredColorScheme(.dark)
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            @Bindable var env = env
-            // Kodi carry-over L1: side menu with Home, Movies, TV Shows first.
-            TabView(selection: $env.selectedTab) {
-                Tab("Home", systemImage: "house", value: AppTab.home) { RowsScreen(banner: Rows.homeBanner, rows: Rows.home) }
-                Tab("Movies", systemImage: "film", value: AppTab.movies) { RowsScreen(banner: Rows.moviesBanner, rows: Rows.movies) }
-                Tab("TV Shows", systemImage: "tv", value: AppTab.tv) { RowsScreen(banner: Rows.tvBanner, rows: Rows.tv) }
-                Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) { SearchScreen() }
-                Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsScreen() }
-                Tab("Engine Test", systemImage: "play.rectangle", value: AppTab.engineTest) { EngineTestScreen() }
-            }
-            .tabViewStyle(.sidebarAdaptable)
+            root
             .overlay(alignment: .top) {
                 if let toast = env.toast {
                     Text(toast).font(.headline).padding(.horizontal, 40).padding(.vertical, 20)

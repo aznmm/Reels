@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "ReelCore",
-    platforms: [.tvOS(.v26), .macOS(.v15)],
+    platforms: [.tvOS(.v26), .iOS(.v26), .macOS(.v15)],
     products: [.library(name: "ReelCore", targets: ["ReelCore"])],
     targets: [
         .target(name: "ReelCore"),

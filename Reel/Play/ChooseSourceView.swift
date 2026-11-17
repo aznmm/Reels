@@ -42,7 +42,7 @@ struct ChooseSourceView: View {
         .padding(80)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.black.ignoresSafeArea())
-        .onExitCommand { env.choosingSource = nil }
+        .tvExitCommand { env.choosingSource = nil }
         .task {
             guard !loadStarted else { return }
             loadStarted = true

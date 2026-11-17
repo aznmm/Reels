@@ -70,7 +70,7 @@ struct RelatedRow: View {
             }
             .scrollClipDisabled()
         }
-        .focusSection()
+        .tvFocusSection()
     }
 }
 
@@ -93,7 +93,7 @@ struct PeopleRow: View {
             }
             .scrollClipDisabled()
         }
-        .focusSection()
+        .tvFocusSection()
     }
 }
 

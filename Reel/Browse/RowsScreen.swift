@@ -1,3 +1,4 @@
+#if os(tvOS)
 import SwiftUI
 import ReelCore
 
@@ -107,7 +108,7 @@ private struct FeaturedRow: View {
             .padding(.vertical, 40)
         }
         .scrollClipDisabled()
-        .focusSection()
+        .tvFocusSection()
     }
 }
 
@@ -142,7 +143,7 @@ private struct RowView: View {
             }
             .scrollClipDisabled()
         }
-        .focusSection()
+        .tvFocusSection()
     }
 }
 
@@ -182,3 +183,4 @@ private struct Placeholder: View {
         RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.06)).frame(width: width, height: height)
     }
 }
+#endif

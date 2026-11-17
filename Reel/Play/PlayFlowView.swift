@@ -25,10 +25,17 @@ struct PlayFlowView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let engine, let controller {
+                #if os(tvOS)
                 PlayerScreen(engine: engine, controller: controller, request: active, next: next,
                              onPlayNext: { if let next { switchTo(next) } }, onPlay: switchTo, onExit: close)
                     .id(active.id)
                     .opacity(controller.state == .playing ? 1 : 0)
+                #else
+                PhonePlayerScreen(engine: engine, controller: controller, request: active, next: next,
+                                  onPlayNext: { if let next { switchTo(next) } }, onPlay: switchTo, onExit: close)
+                    .id(active.id)
+                    .opacity(controller.state == .playing ? 1 : 0)
+                #endif
             }
             switch preflight.map(PlayFlowState.failed) ?? controller?.state {
             case .failed(let f)?:
@@ -66,7 +73,7 @@ struct PlayFlowView: View {
             }
         }
         .focusable()
-        .onExitCommand { close() }
+        .tvExitCommand { close() }
     }
 
     private func start() async {
