@@ -10,6 +10,7 @@ struct RowsScreen: View {
     @State private var featured: [CatalogItem] = []
     @State private var content: [String: RowContent] = [:]
     @State private var path = NavigationPath()
+    @State private var rowFocus = RowFocusTracker()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -26,11 +27,13 @@ struct RowsScreen: View {
                         }
                         .padding(.horizontal, 80)
                     }
-                    ForEach(rows.filter(isVisible)) { spec in
-                        RowView(spec: spec, content: content[spec.id], open: open, play: { env.playing = $0 })
+                    // Row 0 is the banner; Down into any row lands on its first card.
+                    ForEach(Array(rows.filter(isVisible).enumerated()), id: \.element.id) { i, spec in
+                        RowView(spec: spec, row: i + 1, content: content[spec.id], open: open, play: { env.playing = $0 })
                     }
                 }
                 .padding(.bottom, 80)
+                .environment(rowFocus)
             }
             .scrollClipDisabled()
             .titleDestinations($path, play: { env.playing = $0 })
@@ -76,6 +79,7 @@ private struct FeaturedRow: View {
     let items: [CatalogItem]
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
+    @FocusState private var focused: AnyHashable?
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -102,6 +106,7 @@ private struct FeaturedRow: View {
                     .buttonStyle(.card)
                     .accessibilityLabel(item.title)
                     .catalogMenu(item, open: open, play: play)
+                    .focused($focused, equals: AnyHashable(item.id))
                 }
             }
             .padding(.horizontal, 80)
@@ -109,16 +114,28 @@ private struct FeaturedRow: View {
         }
         .scrollClipDisabled()
         .tvFocusSection()
+        .startsAtFirstCard(items.first.map { AnyHashable($0.id) }, focus: $focused, row: 0)
     }
 }
 
 private struct RowView: View {
     let spec: RowSpec
+    let row: Int
     let content: RowContent?
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
     @Environment(AppEnvironment.self) private var env
+    @FocusState private var focused: AnyHashable?
     private var isRecommended: Bool { if case .recommended = spec.source { true } else { false } }
+    // L5: Recommended drops a title the moment it's added to My List.
+    private func shown(_ items: [CatalogItem]) -> [CatalogItem] { isRecommended ? items.filter { !env.isOnMyList($0) } : items }
+    private var firstID: AnyHashable? {
+        switch content {
+        case nil: nil
+        case let .posters(items): shown(items).first.map { AnyHashable($0.id) }
+        case let .continuing(cards): cards.first.map { AnyHashable($0.id) }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -132,10 +149,9 @@ private struct RowView: View {
                             continuing ? Placeholder(width: 480, height: 270) : Placeholder(width: 250, height: 375)
                         }
                     case let .posters(items):
-                        // L5: Recommended drops a title the moment it's added to My List.
-                        ForEach(isRecommended ? items.filter { !env.isOnMyList($0) } : items) { PosterCard(item: $0, open: open, play: play) }
+                        ForEach(shown(items)) { PosterCard(item: $0, open: open, play: play).focused($focused, equals: AnyHashable($0.id)) }
                     case let .continuing(cards):
-                        ForEach(cards) { card in ContinueCardView(card: card, open: open, play: play) }
+                        ForEach(cards) { card in ContinueCardView(card: card, open: open, play: play).focused($focused, equals: AnyHashable(card.id)) }
                     }
                 }
                 .padding(.horizontal, 80)
@@ -144,6 +160,7 @@ private struct RowView: View {
             .scrollClipDisabled()
         }
         .tvFocusSection()
+        .startsAtFirstCard(firstID, focus: $focused, row: row)
     }
 }
 

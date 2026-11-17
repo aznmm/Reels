@@ -60,6 +60,19 @@ final class ClickTest: XCTestCase {
         press(.menu); step("menu-from-tabbar", wait: 2)
     }
 
+    /// Down into a row lands on its first card; Up keeps the spot tvOS picks.
+    func testRowEntry() {
+        launch("home")
+        press(.down, 2); step("row-first")
+        press(.right, 4); step("row-right4")
+        press(.down); step("down-lands-first")
+        press(.right, 3); step("next-right3")
+        press(.up); step("up-keeps-spot")
+        press(.down); step("down-again-first")
+        press(.up, 2); press(.right, 2); step("banner-right2")
+        press(.down); step("banner-down-first")
+    }
+
     func testMovieTitle() {
         launch("movies")
         press(.down, 2); step("row1")

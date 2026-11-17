@@ -59,18 +59,20 @@ struct RelatedRow: View {
     let items: [CatalogItem]
     let open: (CatalogItem) -> Void
     let play: (PlayRequest) -> Void
+    @FocusState private var focused: AnyHashable?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionTitle(text: "More Like This")
             ScrollView(.horizontal) {
                 LazyHStack(spacing: isPhoneUI ? 10 : 40) {
-                    ForEach(items) { PosterCard(item: $0, open: open, play: play) }
+                    ForEach(items) { PosterCard(item: $0, open: open, play: play).focused($focused, equals: AnyHashable($0.id)) }
                 }
                 .padding(.vertical, isPhoneUI ? 8 : 30)
             }
             .scrollClipDisabled()
         }
         .tvFocusSection()
+        .startsAtFirstCard(items.first.map { AnyHashable($0.id) }, focus: $focused)
     }
 }
 
@@ -78,6 +80,7 @@ struct RelatedRow: View {
 struct PeopleRow: View {
     let people: [Person]
     let open: (Person) -> Void
+    @FocusState private var focused: AnyHashable?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionTitle(text: "Cast & Crew")
@@ -87,6 +90,7 @@ struct PeopleRow: View {
                         Button { open(p) } label: { PersonCircle(person: p, size: isPhoneUI ? 84 : 180) }
                             .buttonStyle(LiftStyle())
                             .accessibilityLabel("\(p.name), \(p.role)")
+                            .focused($focused, equals: AnyHashable(p.id))
                     }
                 }
                 .padding(.vertical, isPhoneUI ? 8 : 30)
@@ -94,6 +98,7 @@ struct PeopleRow: View {
             .scrollClipDisabled()
         }
         .tvFocusSection()
+        .startsAtFirstCard(people.first.map { AnyHashable($0.id) }, focus: $focused)
     }
 }
 
