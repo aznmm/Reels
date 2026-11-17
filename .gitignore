@@ -1,7 +1,21 @@
-Config/Secrets.xcconfig
+# Xcode / build output
 build/
-.build/
+DerivedData/
 *.xcuserstate
 xcuserdata/
-.superpowers/
+*.xcscmblueprint
+.swiftpm/
+.build/
 .DS_Store
+
+# Secrets and signing: never commit
+.env
+*.env
+Secrets.swift
+Secrets.xcconfig
+*.local.xcconfig
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+path/to/thatfile
