@@ -118,10 +118,12 @@ final class ClickTest: XCTestCase {
         launch("tv")
         press(.down, 2); step("row1")
         press(.select); step("show", wait: 3)
-        for i in 1...6 { press(.down); step("down\(i)") }
-        press(.right); step("right")
-        press(.right); step("right2")
-        press(.down, 2); step("episodes-down2")
+        for i in 1...2 { press(.down); step("down\(i)") }   // seasons, then the episode row
+        press(.right, 3); step("episodes-right3")
+        press(.down); step("related-first")
+        press(.down); step("cast")
+        press(.down); step("info")
+        press(.up, 3); step("episodes-again")
         press(.up, 10); step("back-top")
         press(.menu); step("back", wait: 2)
     }

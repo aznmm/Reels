@@ -219,41 +219,78 @@ struct EpisodeList: View {
     let watched: ShowWatchedProgress?
     let progress: [Int: Double]
     let play: (Episode) -> Void
+    @FocusState private var focused: AnyHashable?
+
+    private func isWatched(_ e: Episode) -> Bool {
+        watched?.completed.contains(EpisodeKey(season: e.season, episode: e.number)) == true
+    }
+
+    /// The episode still with a progress bar when it's partway watched.
+    private func still(_ e: Episode, width: CGFloat, height: CGFloat, corner: CGFloat) -> some View {
+        RemoteImage(path: e.stillPath, size: .medium)
+            .frame(width: width, height: height).clipShape(.rect(cornerRadius: corner))
+            .overlay(alignment: .bottom) {
+                if let p = progress[e.number], (2..<80).contains(p) {
+                    GeometryReader { g in
+                        Capsule().fill(.white.opacity(0.3)).overlay(alignment: .leading) {
+                            Capsule().fill(.white).frame(width: g.size.width * p / 100)
+                        }
+                    }
+                    .frame(height: isPhoneUI ? 4 : 6).padding(isPhoneUI ? 6 : 10)
+                }
+            }
+    }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: isPhoneUI ? 16 : 24) {
+        #if os(tvOS)
+        // Apple TV style: one sideways row of episodes, so Down goes straight on to More Like This and the info.
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: 40) {
+                ForEach(episodes) { e in
+                    VStack(alignment: .leading, spacing: 18) {
+                        Button { play(e) } label: { still(e, width: 400, height: 225, corner: 12) }
+                            .buttonStyle(.card)
+                            .accessibilityLabel("Episode \(e.number), \(e.title)")
+                            .focused($focused, equals: AnyHashable(e.id))
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text("EPISODE \(e.number)").font(.caption.bold()).foregroundStyle(.secondary)
+                                if isWatched(e) { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                            }
+                            Text(e.title).font(.headline).lineLimit(1)
+                            Text(e.overview).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        }
+                        .frame(width: 400, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.vertical, 30)
+        }
+        .scrollClipDisabled()
+        .id(episodes.first?.id)                  // a new season starts at its first episode
+        .focusSection()
+        .startsAtFirstCard(episodes.first.map { AnyHashable($0.id) }, focus: $focused)
+        #else
+        LazyVStack(alignment: .leading, spacing: 16) {
             ForEach(episodes) { e in
                 Button { play(e) } label: {
-                    HStack(alignment: .top, spacing: isPhoneUI ? 12 : 30) {
-                        RemoteImage(path: e.stillPath, size: .medium)
-                            .frame(width: isPhoneUI ? 150 : 320, height: isPhoneUI ? 84 : 180).clipShape(.rect(cornerRadius: isPhoneUI ? 8 : 12))
-                            .overlay(alignment: .bottom) {
-                                if let p = progress[e.number], (2..<80).contains(p) {
-                                    GeometryReader { g in
-                                        Capsule().fill(.white.opacity(0.3)).overlay(alignment: .leading) {
-                                            Capsule().fill(.white).frame(width: g.size.width * p / 100)
-                                        }
-                                    }
-                                    .frame(height: isPhoneUI ? 4 : 6).padding(isPhoneUI ? 6 : 10)
-                                }
-                            }
-                        VStack(alignment: .leading, spacing: isPhoneUI ? 4 : 8) {
+                    HStack(alignment: .top, spacing: 12) {
+                        still(e, width: 150, height: 84, corner: 8)
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text("E\(e.number) · \(e.title)").font(isPhoneUI ? .subheadline.bold() : .headline).lineLimit(2)
-                                if watched?.completed.contains(EpisodeKey(season: e.season, episode: e.number)) == true {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                }
+                                Text("E\(e.number) · \(e.title)").font(.subheadline.bold()).lineLimit(2)
+                                if isWatched(e) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                             }
-                            Text(e.overview).font(isPhoneUI ? .caption : .callout).foregroundStyle(.secondary).lineLimit(3)
+                            Text(e.overview).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(isPhoneUI ? 0 : 16)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
+        #endif
     }
 }
 
