@@ -6,14 +6,23 @@ public struct RowSpec: Sendable, Hashable, Identifiable {
         case tmdb(path: String, params: [String: String], kind: MediaKind?)
         case continueTV, continueMovies, myList
         case recommended(MediaKind?)
+        /// A streaming service: what's popular on it mixed with what's new on it.
+        case streaming(providers: String, kind: MediaKind)
     }
     public let id: String
     public let title: String
     public let source: Source
+    /// TMDb image path shown next to the title (a streaming service's logo).
+    public var icon: String? = nil
     public init(_ id: String, _ title: String, _ source: Source) { self.id = id; self.title = title; self.source = source }
 
     static func tmdb(_ id: String, _ title: String, _ path: String, _ kind: MediaKind?, _ params: [String: String] = [:]) -> RowSpec {
         RowSpec(id, title, .tmdb(path: path, params: params, kind: kind))
+    }
+    static func streaming(_ kind: MediaKind, _ service: StreamingService) -> RowSpec {
+        var row = RowSpec("\(kind.rawValue)-svc-\(service.providers)", service.name, .streaming(providers: service.providers, kind: kind))
+        row.icon = service.logo
+        return row
     }
     static func genre(_ kind: MediaKind, _ title: String, _ genre: Int) -> RowSpec {
         tmdb("\(kind.rawValue)-genre-\(genre)", title, kind == .movie ? "/discover/movie" : "/discover/tv", kind,
@@ -41,6 +50,7 @@ public enum Rows {
         .tmdb("m-popular", "Popular", "/movie/popular", .movie),
         RowSpec("m-recommended", "Recommended Movies", .recommended(.movie)),
         .tmdb("m-in-cinemas", "In Cinemas", "/movie/now_playing", .movie),
+    ] + Streaming.services.map { .streaming(.movie, $0) } + [
         .tmdb("m-top-rated", "Top Rated", "/movie/top_rated", .movie),
         .genre(.movie, "Action", 28), .genre(.movie, "Comedy", 35), .genre(.movie, "Horror", 27),
         .genre(.movie, "Sci-Fi", 878), .genre(.movie, "Drama", 18), .genre(.movie, "Thriller", 53),
@@ -53,6 +63,7 @@ public enum Rows {
         RowSpec("t-recommended", "Recommended Shows", .recommended(.show)),
         .tmdb("t-airing-today", "Airing Today", "/tv/airing_today", .show),
         .tmdb("t-on-this-week", "On This Week", "/tv/on_the_air", .show),
+    ] + Streaming.services.map { .streaming(.show, $0) } + [
         .tmdb("t-top-rated", "Top Rated", "/tv/top_rated", .show),
         .genre(.show, "Action & Adventure", 10759), .genre(.show, "Comedy", 35), .genre(.show, "Crime", 80),
         .genre(.show, "Animation", 16), .genre(.show, "Drama", 18), .genre(.show, "Sci-Fi & Fantasy", 10765),
@@ -137,6 +148,60 @@ public enum ContinueWatching {
             if !mDone { if let x = m.next() { if seen.insert(x.key).inserted { out.append(x) } } else { mDone = true } }
             if out.count >= cap { break }
             if !sDone { if let x = s.next() { if seen.insert(x.key).inserted { out.append(x) } } else { sDone = true } }
+        }
+        return out
+    }
+}
+
+/// A streaming service for its own row on Movies and TV Shows (US, subscription titles only).
+public struct StreamingService: Sendable, Hashable {
+    public let name: String
+    /// TMDb watch provider ids; "|" means any of them (Paramount+ has two plans).
+    public let providers: String
+    public let logo: String
+}
+
+public enum Streaming {
+    /// In the order the user asked for (2026-11-18).
+    public static let services: [StreamingService] = [
+        StreamingService(name: "Apple TV", providers: "350", logo: "/9icYBfYFcwgCbky5VdGUIKJ4C5i.png"),
+        StreamingService(name: "Netflix", providers: "8", logo: "/rK1KljqmbvO9HQa1PBFLILWah72.png"),
+        StreamingService(name: "Paramount+", providers: "2303|2616", logo: "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"),
+        StreamingService(name: "HBO Max", providers: "1899", logo: "/skypuy7SXuugIQeYg0IglmzoKaS.png"),
+        StreamingService(name: "Prime Video", providers: "9", logo: "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"),
+    ]
+
+    /// TMDb discover queries for a service row: what's popular on it, and what's new on it.
+    public static func queries(_ kind: MediaKind, providers: String, now: Date = Date()) -> (popular: [String: String], new: [String: String]) {
+        var base = ["watch_region": "US", "with_watch_providers": providers, "with_watch_monetization_types": "flatrate",
+                    "sort_by": "popularity.desc"]
+        if kind == .show { base["without_genres"] = "10763|10767" }          // no news or talk shows
+        var popular = base
+        popular["vote_count.gte"] = "200"
+        var new = base
+        if kind == .movie {
+            new["primary_release_date.gte"] = day(now, minus: 180)
+            new["vote_count.gte"] = "20"
+        } else {
+            new["air_date.gte"] = day(now, minus: 60)                       // episodes out lately: new shows and new seasons
+            new["first_air_date.gte"] = day(now, minus: 3 * 365)            // but not long-running shows
+            new["vote_count.gte"] = "10"
+        }
+        return (popular, new)
+    }
+
+    static func day(_ now: Date, minus days: Int) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: now.addingTimeInterval(-Double(days) * 86400))
+    }
+
+    /// Popular and new taken in turn (popular first), each title once.
+    public static func mix(popular: [CatalogItem], new: [CatalogItem]) -> [CatalogItem] {
+        var seen = Set<String>(), out: [CatalogItem] = []
+        for i in 0..<max(popular.count, new.count) {
+            for list in [popular, new] where i < list.count && seen.insert(list[i].key).inserted { out.append(list[i]) }
         }
         return out
     }

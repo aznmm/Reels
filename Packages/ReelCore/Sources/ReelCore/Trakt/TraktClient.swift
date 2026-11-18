@@ -12,6 +12,18 @@ public struct ShowWatchedProgress: Sendable, Equatable {
 }
 public enum TraktError: Error, Equatable { case http(Int) }
 
+extension ShowWatchedProgress {
+    /// How many episodes before this one you haven't watched. `episodeCounts` maps season number to its episode
+    /// count; specials only count before a special.
+    public func unwatchedBefore(season: Int, episode: Int, episodeCounts: [Int: Int]) -> Int {
+        var keys = (1..<max(episode, 1)).map { EpisodeKey(season: season, episode: $0) }
+        if season > 1 {
+            for s in 1..<season { keys += (0..<(episodeCounts[s] ?? 0)).map { EpisodeKey(season: s, episode: $0 + 1) } }
+        }
+        return keys.count { !completed.contains($0) }
+    }
+}
+
 public protocol TraktScrobbling: Sendable {
     func scrobble(_ action: ScrobbleAction, media: MediaRef, progress: Double) async throws
 }
@@ -116,6 +128,38 @@ public actor TraktClient: TraktScrobbling {
             if let id = item["id"] as? Int { _ = try? await send("DELETE", "/sync/playback/\(id)") }
         }
         invalidatePlayback()
+    }
+
+    /// Marks an episode and every one before it watched: earlier seasons whole, this season up to the episode.
+    public func markWatched(show: Int, throughSeason season: Int, episode: Int) async throws {
+        let r = try await send("POST", "/sync/history", body: Self.historyThroughBody(show: show, season: season, episode: episode))
+        guard r.isSuccess else { throw TraktError.http(r.status) }
+        // Saved spots for those episodes would keep the show in Continue Watching on an old episode.
+        invalidatePlayback()
+        for item in (try? await playback("episodes")) ?? [] where Self.isAtOrBefore(item, show: show, season: season, episode: episode) {
+            if let id = item["id"] as? Int { _ = try? await send("DELETE", "/sync/playback/\(id)") }
+        }
+        invalidatePlayback()
+    }
+
+    /// Trakt fills in a season sent without episodes with all of its aired episodes. Specials (season 0) only
+    /// cover earlier specials.
+    static func historyThroughBody(show: Int, season: Int, episode: Int) -> [String: Any] {
+        let earlier: [[String: Any]] = season > 1 ? (1..<season).map { ["number": $0] } : []
+        let this: [String: Any] = ["number": season, "episodes": (1...max(episode, 1)).map { ["number": $0] }]
+        return ["shows": [["ids": ["tmdb": show], "seasons": earlier + [this]]]]
+    }
+
+    static func isAtOrBefore(_ item: [String: Any], show: Int, season: Int, episode: Int) -> Bool {
+        guard ((item["show"] as? [String: Any])?["ids"] as? [String: Any])?["tmdb"] as? Int == show,
+              let ep = item["episode"] as? [String: Any], let s = ep["season"] as? Int, let e = ep["number"] as? Int else { return false }
+        if season == 0 { return s == 0 && e <= episode }
+        return s >= 1 && (s < season || (s == season && e <= episode))
+    }
+
+    public func markUnwatched(_ media: MediaRef) async throws {
+        let r = try await send("POST", "/sync/history/remove", body: historyBody(media))
+        guard r.isSuccess else { throw TraktError.http(r.status) }
     }
 
     func matches(_ item: [String: Any], _ media: MediaRef) -> Bool {

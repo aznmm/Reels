@@ -73,6 +73,17 @@ final class ClickTest: XCTestCase {
         press(.down); step("banner-down-first")
     }
 
+    /// Apple TV, Netflix, Paramount+, HBO Max and Prime Video rows on Movies and TV Shows.
+    func testStreamingRows() {
+        launch("movies")
+        press(.down, 4); step("movies-apple-tv")
+        press(.down, 2); step("movies-paramount")
+        press(.down, 2); step("movies-prime")
+        launch("tv")
+        press(.down, 5); step("tv-apple-tv")
+        press(.down, 3); step("tv-hbo")
+    }
+
     func testMovieTitle() {
         launch("movies")
         press(.down, 2); step("row1")
@@ -124,6 +135,8 @@ final class ClickTest: XCTestCase {
         press(.down); step("cast")
         press(.down); step("info")
         press(.up, 3); step("episodes-again")
+        remote.press(.select, forDuration: 1.5); step("episode-hold-menu")
+        press(.menu); step("menu-closed")
         press(.up, 10); step("back-top")
         press(.menu); step("back", wait: 2)
     }
@@ -147,6 +160,25 @@ final class ClickTest: XCTestCase {
         press(.select); step("rd-cancel", wait: 2)
         press(.down); press(.select); step("trakt-signin", wait: 4)
         press(.menu); step("trakt-back", wait: 2)
+    }
+
+    /// Hold right / left / centre: fast forward or rewind until Play/Pause or a click.
+    func testScan() {
+        app.launchArguments = ["-ReelStartTab", "tv", "-ReelAutoPlay", "office", "-ReelNoPlayNext", "YES",
+                               "-ReelTestStream", "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"]
+        app.launch()
+        prefix = "scan"
+        step("start", wait: 14)
+        remote.press(.select, forDuration: 1); step("hold-centre-first", wait: 0.8)
+        press(.select); step("click-plays-first", wait: 2)
+        remote.press(.right, forDuration: 1); step("hold-right-4x", wait: 0.8)
+        press(.right); step("right-8x", wait: 0.8)
+        press(.select); step("click-plays", wait: 2)
+        remote.press(.left, forDuration: 1); step("hold-left-rewind", wait: 1)
+        press(.playPause); step("playpause-plays", wait: 2)
+        remote.press(.select, forDuration: 1); step("hold-centre-4x", wait: 0.8)
+        press(.select); step("click-plays-again", wait: 2)
+        press(.menu); step("exit", wait: 2)
     }
 
     func testPlayer() {

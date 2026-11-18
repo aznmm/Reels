@@ -85,3 +85,18 @@ private struct CatalogMenu: ViewModifier {
         }
     }
 }
+
+/// A row's title, with the streaming service's logo in front when it has one.
+struct RowTitle: View {
+    let spec: RowSpec
+    var body: some View {
+        HStack(spacing: isPhoneUI ? 8 : 14) {
+            if let icon = spec.icon {
+                RemoteImage(path: icon, size: .profile)
+                    .frame(width: isPhoneUI ? 24 : 40, height: isPhoneUI ? 24 : 40)
+                    .clipShape(.rect(cornerRadius: isPhoneUI ? 6 : 9))
+            }
+            Text(spec.title).font(.title3.bold())
+        }
+    }
+}

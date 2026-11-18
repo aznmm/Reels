@@ -39,6 +39,14 @@ struct PlayerScreen: View {
     @State private var playNextDismissed = false
     @State private var countdown = 10
     @State private var more = PlayerMoreContent()
+    /// Hold left / right / the centre: fast rewind or forward until Play/Pause or a click (signed speed, × real time).
+    @State private var scanSpeed = 0
+    @State private var scanTarget: Double?
+    @State private var scanTask: Task<Void, Never>?
+    @State private var scanSeeking = false
+    /// The press being held (kept a moment after release): letting go must not also count as a click or a ±10 s.
+    @State private var heldPress: UIPress.PressType?
+    private static let scanSpeeds = [-64, -32, -16, -8, -4, 4, 8, 16, 32, 64]
 
     var body: some View {
         ZStack {
@@ -49,13 +57,14 @@ struct PlayerScreen: View {
                 .disabled(mode != .hidden || showingPlayNext)
                 .tvMoveCommand(perform: surfaceMoved)
                 .accessibilityLabel("Video")
-            if engine.status == .paused && mode == .hidden {
+            if engine.status == .paused && mode == .hidden && scanSpeed == 0 {
                 Image(systemName: "pause.fill").font(.system(size: 40)).foregroundStyle(.white.opacity(0.9))
                     .padding(30).background(.black.opacity(0.35), in: Circle()).transition(.opacity)
             }
-            if mode == .hidden && (flashBar || engine.status == .paused) {
+            if mode == .hidden && (flashBar || engine.status == .paused || scanSpeed != 0) {
                 passiveBar.frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity).allowsHitTesting(false)
             }
+            if scanSpeed != 0 { scanBadge.transition(.opacity).allowsHitTesting(false) }
             if mode == .controls || mode == .more {
                 controls.frame(maxHeight: .infinity, alignment: .bottom).transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -73,6 +82,8 @@ struct PlayerScreen: View {
                 keepControlsUp()
             }
             .allowsHitTesting(false)
+            HoldPresses(canHold: { holdDirection($0) != nil }, onHold: held, onRelease: released)
+                .allowsHitTesting(false)
         }
         .tvPlayPauseCommand(perform: togglePlay)
         .tvExitCommand(perform: backPressed)
@@ -106,10 +117,21 @@ struct PlayerScreen: View {
     private var passiveBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(request.title).font(.callout.weight(.semibold)).lineLimit(1)
-            ProgressControl(engine: engine, scrubTarget: nil, focused: false)
+            ProgressControl(engine: engine, scrubTarget: scanTarget, focused: false)
         }
         .padding(.horizontal, 80).padding(.top, 50).padding(.bottom, 40)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+    }
+
+    private var scanBadge: some View {
+        HStack(spacing: 12) {
+            Image(systemName: scanSpeed > 0 ? "forward.fill" : "backward.fill")
+            Text("\(abs(scanSpeed))×").monospacedDigit()
+        }
+        .font(.title3.weight(.semibold)).foregroundStyle(.white)
+        .padding(.horizontal, 30).padding(.vertical, 16)
+        .background(.black.opacity(0.45), in: Capsule())
+        .accessibilityLabel(scanSpeed > 0 ? "Fast forward \(scanSpeed)×" : "Rewind \(-scanSpeed)×")
     }
 
     /// Apple TV-style, a slim strip at the bottom (about a quarter of the screen): title, a thin progress line,
@@ -292,7 +314,11 @@ struct PlayerScreen: View {
     // MARK: remote
 
     private func surfaceClicked() {
-        if showingPlayNext {
+        if heldPress == .select {
+            return
+        } else if scanSpeed != 0 {
+            endScan()
+        } else if showingPlayNext {
             onPlayNext()
         } else if controller.skipPrompt != nil {
             skip()
@@ -304,6 +330,11 @@ struct PlayerScreen: View {
     }
 
     private func surfaceMoved(_ direction: MoveCommandDirection) {
+        if (heldPress == .leftArrow && direction == .left) || (heldPress == .rightArrow && direction == .right) { return }
+        if scanSpeed != 0 {                     // while scanning, left / right change the speed
+            if direction == .left || direction == .right { changeScan(direction == .left ? -1 : 1) }
+            return
+        }
         switch direction {
         case .left, .right: seek(direction == .left ? -10 : 10); flash()
         case .up, .down: showControls()
@@ -312,7 +343,11 @@ struct PlayerScreen: View {
     }
 
     private func barClicked() {
-        if let target = scrubTarget {
+        if heldPress == .select {
+            return
+        } else if scanSpeed != 0 {
+            endScan()
+        } else if let target = scrubTarget {
             scrubTarget = nil
             Task { await engine.seek(to: target) }
         } else {
@@ -323,6 +358,7 @@ struct PlayerScreen: View {
 
     /// Back steps out one level: Episodes/Info → controls → video → exit. Never quits a video by accident.
     private func backPressed() {
+        if scanSpeed != 0 { endScan(); return }
         switch mode {
         case .subtitles: closeSubtitles()
         case .more: withAnimation { mode = .controls }; focus = .playPause; keepControlsUp()
@@ -360,12 +396,80 @@ struct PlayerScreen: View {
     }
 
     private func togglePlay() {
+        if scanSpeed != 0 { endScan(); return }
         if engine.status == .playing {
             engine.pause(); Task { await controller.userPaused() }
         } else {
             engine.play(); Task { await controller.userResumed() }
         }
         keepControlsUp()
+    }
+
+    // MARK: fast rewind / forward
+
+    /// Which way a press-and-hold scans, or nil when a hold means nothing here (it then stays a normal click).
+    private func holdDirection(_ press: UIPress.PressType) -> Int? {
+        guard engine.duration > 0, !showingPlayNext else { return nil }
+        switch (mode, press) {
+        case (.hidden, .leftArrow): return -1
+        case (.hidden, .rightArrow), (.hidden, .select): return 1
+        case (.controls, .leftArrow) where focus == .bar: return -1
+        case (.controls, .rightArrow) where focus == .bar: return 1
+        case (.controls, .select) where focus == .back10: return -1
+        case (.controls, .select) where focus == .bar || focus == .playPause || focus == .forward10: return 1
+        default: return nil
+        }
+    }
+
+    private func held(_ press: UIPress.PressType) {
+        guard let dir = holdDirection(press) else { return }
+        heldPress = press
+        if mode == .controls { hideControls() }
+        if scanSpeed != 0 { changeScan(dir); return }
+        scanTarget = engine.currentTime
+        scanSpeed = dir > 0 ? 4 : -4
+        if engine.status == .playing { engine.pause(); Task { await controller.userPaused() } }
+        controller.log.info("scan \(scanSpeed)× from \(Int(engine.currentTime)) s")
+        scanTask?.cancel()
+        scanTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, scanSpeed != 0, let at = scanTarget else { return }
+                let end = max(0, engine.duration - 1)
+                let next = min(max(0, at + Double(scanSpeed) * 0.25), end)
+                scanTarget = next
+                if !scanSeeking {                // one seek at a time, so the picture keeps up on a slow stream
+                    scanSeeking = true
+                    Task { await engine.seek(to: next); scanSeeking = false }
+                }
+                if next <= 0 || next >= end { endScan(); return }
+            }
+        }
+    }
+
+    private func released(_ press: UIPress.PressType) {
+        guard heldPress == press else { return }
+        Task { try? await Task.sleep(for: .milliseconds(400)); if heldPress == press { heldPress = nil } }
+    }
+
+    /// Right: faster forward / slower rewind; left the other way (through 4× into the other direction).
+    private func changeScan(_ dir: Int) {
+        let speeds = Self.scanSpeeds
+        let i = speeds.firstIndex(of: scanSpeed) ?? speeds.count / 2
+        scanSpeed = speeds[min(max(0, i + dir), speeds.count - 1)]
+    }
+
+    /// Play from where the scan got to.
+    private func endScan() {
+        scanTask?.cancel(); scanTask = nil
+        let target = scanTarget
+        scanSpeed = 0; scanTarget = nil
+        controller.log.info("scan ended at \(Int(target ?? engine.currentTime)) s")
+        Task {
+            if let target { await engine.seek(to: target) }
+            engine.play()
+            await controller.userResumed()
+        }
     }
 
     private func openSubtitles() {
@@ -683,6 +787,67 @@ private struct MenuRowStyle: ButtonStyle {
                 .background(RoundedRectangle(cornerRadius: 10).fill(focused ? Color.white : Color.clear))
                 .animation(.easeOut(duration: 0.12), value: focused)
         }
+    }
+}
+
+/// Press-and-hold of the clickpad's left, right or centre, from recognizers on the window (like ScrubGesture).
+/// A hold that `canHold` turns down never begins, so the press stays an ordinary click.
+private struct HoldPresses: UIViewRepresentable {
+    let canHold: (UIPress.PressType) -> Bool
+    let onHold: (UIPress.PressType) -> Void
+    let onRelease: (UIPress.PressType) -> Void
+
+    /// The recognizers' delegate (UIView has its own gestureRecognizerShouldBegin, so not the view itself).
+    final class Gate: NSObject, UIGestureRecognizerDelegate {
+        var canHold: ((UIPress.PressType) -> Bool)?
+        func gestureRecognizerShouldBegin(_ r: UIGestureRecognizer) -> Bool {
+            guard let t = HookView.type(of: r) else { return false }
+            return canHold?(t) ?? false
+        }
+        /// The focused button reads the centre press with its own recognizer; a hold has to run alongside it.
+        func gestureRecognizer(_ r: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    final class HookView: UIView {
+        let gate = Gate()
+        var recognizers: [UILongPressGestureRecognizer] = []
+        var onHold: ((UIPress.PressType) -> Void)?
+        var onRelease: ((UIPress.PressType) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            recognizers.forEach { $0.view?.removeGestureRecognizer($0) }
+            recognizers = []
+            guard let window else { return }
+            for type in [UIPress.PressType.leftArrow, .rightArrow, .select] {
+                let r = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+                r.allowedPressTypes = [NSNumber(value: type.rawValue)]
+                r.allowedTouchTypes = []                  // clicks only: a resting thumb on the touch surface isn't a hold
+                r.minimumPressDuration = 0.5
+                r.delegate = gate
+                window.addGestureRecognizer(r)
+                recognizers.append(r)
+            }
+        }
+        static func type(of r: UIGestureRecognizer) -> UIPress.PressType? {
+            (r.allowedPressTypes.first?.intValue).flatMap(UIPress.PressType.init(rawValue:))
+        }
+        @objc func held(_ r: UILongPressGestureRecognizer) {
+            guard let t = Self.type(of: r) else { return }
+            switch r.state {
+            case .began: onHold?(t)
+            case .ended, .cancelled, .failed: onRelease?(t)
+            default: break
+            }
+        }
+        deinit { let rs = recognizers; MainActor.assumeIsolated { rs.forEach { $0.view?.removeGestureRecognizer($0) } } }
+    }
+
+    func makeUIView(context: Context) -> HookView { let v = HookView(); update(v); return v }
+    func updateUIView(_ v: HookView, context: Context) { update(v) }
+    private func update(_ v: HookView) { v.gate.canHold = canHold; v.onHold = onHold; v.onRelease = onRelease }
+    static func dismantleUIView(_ v: HookView, coordinator: ()) {
+        v.recognizers.forEach { $0.view?.removeGestureRecognizer($0) }
+        v.recognizers = []
     }
 }
 

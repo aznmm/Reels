@@ -138,7 +138,7 @@ private struct PhoneRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(spec.title).font(.title3.bold()).padding(.horizontal, 16)
+            RowTitle(spec: spec).padding(.horizontal, 16)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
                     switch content {

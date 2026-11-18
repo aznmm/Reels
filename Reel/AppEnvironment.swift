@@ -174,6 +174,22 @@ final class AppEnvironment {
         catch { showToast("Couldn't mark as watched") }
     }
 
+    /// An episode and every one before it (earlier seasons whole), from the hold menu on an episode.
+    func markWatched(throughEpisodeOf show: Int, season: Int, episode: Int, title: String) async {
+        guard traktSignedIn else { showToast("Sign in to Trakt in Settings to mark titles watched"); return }
+        do {
+            try await trakt.markWatched(show: show, throughSeason: season, episode: episode)
+            showToast("Marked \(title) and earlier episodes as watched")
+            progressVersion += 1
+        } catch { showToast("Couldn't mark as watched") }
+    }
+
+    func markUnwatched(_ media: MediaRef, title: String) async {
+        guard traktSignedIn else { showToast("Sign in to Trakt in Settings to change what's watched"); return }
+        do { try await trakt.markUnwatched(media); showToast("Marked \(title) as unwatched"); progressVersion += 1 }
+        catch { showToast("Couldn't mark as unwatched") }
+    }
+
     /// After the player closes: give the last scrobble a moment to reach Trakt, then refresh progress everywhere.
     func playbackEnded() {
         Task {

@@ -139,7 +139,7 @@ private struct RowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(spec.title).font(.title3.bold()).padding(.horizontal, 80)
+            RowTitle(spec: spec).padding(.horizontal, 80)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 40) {
                     switch content {

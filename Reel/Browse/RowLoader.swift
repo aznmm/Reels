@@ -31,7 +31,10 @@ enum RowContent: Sendable {
 extension RowSpec {
     /// Rows that need a Trakt sign-in.
     var isPersonal: Bool {
-        if case .tmdb = source { false } else { true }
+        switch source {
+        case .tmdb, .streaming: false
+        default: true
+        }
     }
 }
 
@@ -40,6 +43,13 @@ extension AppEnvironment {
         switch spec.source {
         case let .tmdb(path, params, kind):
             return .posters((try? await tmdb.list(path, params, kind: kind)) ?? [])
+        case let .streaming(providers, kind):
+            let q = Streaming.queries(kind, providers: providers)
+            let path = kind == .movie ? "/discover/movie" : "/discover/tv"
+            async let popular = try? tmdb.list(path, q.popular, kind: kind)
+            async let new = try? tmdb.list(path, q.new, kind: kind)
+            let (p, n) = await (popular ?? [], new ?? [])
+            return .posters(Streaming.mix(popular: p, new: n))
         case .continueTV:
             guard traktSignedIn else { return .continuing([]) }
             async let partway = try? trakt.partwayEpisodes()

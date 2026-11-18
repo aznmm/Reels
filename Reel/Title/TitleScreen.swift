@@ -19,14 +19,22 @@ struct TitleScreen: View {
     @State private var season = 1
     @State private var episodes: [Episode] = []
     @State private var watched: ShowWatchedProgress?
+    /// Hold → Mark as Watched on an episode with unwatched episodes before it: ask about those too.
+    @State private var markPrompt: MarkPrompt?
+    private struct MarkPrompt { let episode: Episode; let earlier: Int }
     @State private var episodeProgress: [Int: Double] = [:]
 
     var body: some View {
+        ScrollViewReader { page in
         ScrollView {
             VStack(alignment: .leading, spacing: isPhoneUI ? 22 : 30) {
                 header
                 buttons
-                if ready, let show { seasons(show); EpisodeList(episodes: episodes, watched: watched, progress: episodeProgress, play: playEpisode) }
+                if ready, let show { seasons(show); EpisodeList(episodes: episodes, watched: watched, progress: episodeProgress, play: playEpisode,
+                                                            markWatched: askMarkWatched, markUnwatched: markUnwatched,
+                                                            // TV: the episodes and their descriptions in full at the bottom, the show's title still above.
+                                                            onEnter: { withAnimation(.easeInOut(duration: 0.35)) { page.scrollTo("episodes", anchor: .bottom) } })
+                    .id("episodes") }
                 if ready, let extras {
                     if !extras.related.isEmpty { RelatedRow(items: extras.related, open: open, play: play).padding(.top, isPhoneUI ? 6 : 30) }
                     if !people.isEmpty { PeopleRow(people: people, open: openPerson) }
@@ -36,6 +44,7 @@ struct TitleScreen: View {
             .padding(.horizontal, isPhoneUI ? 16 : 80).padding(.top, isPhoneUI ? 300 : 380).padding(.bottom, isPhoneUI ? 30 : 80)
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (isPhoneUI ? 120 : 250) } action: { _, now in scrolled = now }
+        }
         .background(alignment: .top) {
             RemoteImage(path: item.backdropPath, size: .backdrop)
                 .frame(height: isPhoneUI ? 560 : 1080).clipped()
@@ -48,6 +57,15 @@ struct TitleScreen: View {
         .phoneBarBackground(scrolled)   // iPhone: once scrolled, a dark bar behind the status bar and Back
         .task(id: env.progressVersion) { await load() }
         .task(id: season) { await loadSeason() }
+        .alert("Mark earlier episodes as watched too?",
+               isPresented: Binding(get: { markPrompt != nil }, set: { if !$0 { markPrompt = nil } }), presenting: markPrompt) { p in
+            Button("Mark All as Watched") { markThrough(p.episode) }
+            Button("Only This Episode") { markOne(p.episode) }
+            Button("Cancel", role: .cancel) {}
+        } message: { p in
+            let ep = "S\(p.episode.season) E\(p.episode.number)"
+            Text(p.earlier == 1 ? "1 episode before \(ep) isn't marked as watched." : "\(p.earlier) episodes before \(ep) aren't marked as watched.")
+        }
     }
 
     private var header: some View {
@@ -166,7 +184,7 @@ struct TitleScreen: View {
                         .tint(s.number == season ? .white : nil)
                 }
             }
-            .padding(.vertical, 20)
+            .padding(.vertical, 4)
         }
         .scrollClipDisabled()
         #endif
@@ -204,6 +222,32 @@ struct TitleScreen: View {
         episodeProgress = map
     }
 
+    private func episodeRef(_ e: Episode) -> MediaRef? {
+        guard let imdb = show?.imdbID else { return nil }
+        return .episode(showTmdb: item.id, showImdb: imdb, season: e.season, episode: e.number)
+    }
+
+    private func askMarkWatched(_ e: Episode) {
+        guard let show else { return }
+        let counts = Dictionary(show.seasons.map { ($0.number, $0.episodeCount) }, uniquingKeysWith: { a, _ in a })
+        let earlier = watched?.unwatchedBefore(season: e.season, episode: e.number, episodeCounts: counts) ?? 0
+        if earlier > 0 { markPrompt = MarkPrompt(episode: e, earlier: earlier) } else { markOne(e) }
+    }
+
+    private func markOne(_ e: Episode) {
+        guard let ref = episodeRef(e) else { env.showToast("Not available"); return }
+        Task { await env.markWatched(ref, title: "\(item.title) S\(e.season) E\(e.number)") }
+    }
+
+    private func markThrough(_ e: Episode) {
+        Task { await env.markWatched(throughEpisodeOf: item.id, season: e.season, episode: e.number, title: "\(item.title) S\(e.season) E\(e.number)") }
+    }
+
+    private func markUnwatched(_ e: Episode) {
+        guard let ref = episodeRef(e) else { env.showToast("Not available"); return }
+        Task { await env.markUnwatched(ref, title: "\(item.title) S\(e.season) E\(e.number)") }
+    }
+
     private func playEpisode(_ e: Episode) {
         guard let show, let imdb = show.imdbID else { env.showToast("Not available"); return }
         let model = PlayButtonModel.make(progress: episodeProgress[e.number], runtimeMinutes: e.runtimeMinutes ?? show.episodeRuntimeMinutes,
@@ -219,10 +263,23 @@ struct EpisodeList: View {
     let watched: ShowWatchedProgress?
     let progress: [Int: Double]
     let play: (Episode) -> Void
+    var markWatched: (Episode) -> Void = { _ in }
+    var markUnwatched: (Episode) -> Void = { _ in }
+    var onEnter: () -> Void = {}
     @FocusState private var focused: AnyHashable?
 
     private func isWatched(_ e: Episode) -> Bool {
         watched?.completed.contains(EpisodeKey(season: e.season, episode: e.number)) == true
+    }
+
+    /// Hold on an episode (long press on iPhone).
+    @ViewBuilder private func menu(_ e: Episode) -> some View {
+        Button("Play", systemImage: "play.fill") { play(e) }
+        if isWatched(e) {
+            Button("Mark as Unwatched", systemImage: "eye.slash") { markUnwatched(e) }
+        } else {
+            Button("Mark as Watched", systemImage: "checkmark") { markWatched(e) }
+        }
     }
 
     /// The episode still with a progress bar when it's partway watched.
@@ -247,25 +304,24 @@ struct EpisodeList: View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 40) {
                 ForEach(episodes) { e in
-                    VStack(alignment: .leading, spacing: 18) {
-                        Button { play(e) } label: { still(e, width: 400, height: 225, corner: 12) }
-                            .buttonStyle(.card)
-                            .accessibilityLabel("Episode \(e.number), \(e.title)")
-                            .focused($focused, equals: AnyHashable(e.id))
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 8) {
-                                Text("EPISODE \(e.number)").font(.caption.bold()).foregroundStyle(.secondary)
-                                if isWatched(e) { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
-                            }
-                            Text(e.title).font(.headline).lineLimit(1)
-                            Text(e.overview).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                    // The description sits outside the button: tvOS scrolls to keep the focused part clear of
+                    // the screen's bottom edge, and the description fits in that space without moving the page.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { play(e) } label: {
+                            EpisodeCard(episode: e, watched: isWatched(e), still: still(e, width: 400, height: 225, corner: 12))
                         }
-                        .frame(width: 400, alignment: .leading)
+                        .buttonStyle(EpisodeCardStyle())
+                        .contextMenu { menu(e) }
+                        .accessibilityLabel("Episode \(e.number), \(e.title)")
+                        .focused($focused, equals: AnyHashable(e.id))
+                        Text(e.overview).font(.caption).foregroundStyle(.secondary).lineLimit(3, reservesSpace: true)
+                            .frame(width: 400, alignment: .leading)
                     }
                 }
             }
-            .padding(.vertical, 30)
+            .padding(.top, 20).padding(.bottom, 30)
         }
+        .onChange(of: focused) { old, new in if old == nil, new != nil { onEnter() } }
         .scrollClipDisabled()
         .id(episodes.first?.id)                  // a new season starts at its first episode
         .focusSection()
@@ -288,11 +344,46 @@ struct EpisodeList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu { menu(e) }
             }
         }
         #endif
     }
 }
+
+#if os(tvOS)
+/// The Apple TV app's episode card: the still lifts when focused and the text below stays put.
+private struct EpisodeCard<Still: View>: View {
+    @Environment(\.isFocused) private var focused
+    let episode: Episode
+    let watched: Bool
+    let still: Still
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            still
+                .scaleEffect(focused ? 1.06 : 1, anchor: .bottom)
+                .shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 20, y: 12)
+                .brightness(focused ? 0.05 : 0)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text("EPISODE \(episode.number)").font(.caption.bold()).foregroundStyle(.secondary)
+                    if watched { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                }
+                Text(episode.title).font(.headline).lineLimit(1).foregroundStyle(focused ? .white : .white.opacity(0.85))
+            }
+        }
+        .frame(width: 400, alignment: .leading)
+        .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+
+private struct EpisodeCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+#endif
 
 /// iPhone title page actions: the icon above a small caption, spread evenly across the row.
 struct IconOverCaption: LabelStyle {

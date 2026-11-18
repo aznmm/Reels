@@ -58,3 +58,11 @@ On 2026-11-08 the user asked that everything learned from setting up and fixing 
 ## Version 2 (Live TV)
 
 Pluto TV (Kodi had 242 channels with guide via pvr.plutotv) and the user's own IPTV M3U playlist (still waiting for the link).
+
+## Reel additions (asked for in Reel, 2026-11-17/18)
+
+- Remote Down into a row lands on its first card; Up keeps the spot tvOS picks.
+- Title page (TV): episodes in one sideways row; Down goes on to More Like This, Cast & Crew, Information. Entering the row shows the show's title at the top and the episode descriptions in full.
+- Hold on an episode: Play / Mark as Watched (or Mark as Unwatched). Mark as Watched asks whether to mark the unwatched earlier episodes too (earlier seasons whole).
+- Movies and TV Shows: a row each for Apple TV, Netflix, Paramount+, HBO Max and Prime Video (US subscription titles, popular mixed with new), after the main rows and before Top Rated.
+- Player: hold left / right / the centre to rewind or fast forward (4×, then each press of the same side goes faster up to 64×); Play/Pause or a click plays from there; Back also stops it there.
